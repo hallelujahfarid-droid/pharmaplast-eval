@@ -1,0 +1,3153 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pharmaplast S.A.E. — Performance Appraisal & Payroll System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter + Cairo (for crisp Arabic employee & manager names) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS for real multi-sheet .xlsx Excel import & export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        pharma: {
+                            primary: '#0f4c81',
+                            dark: '#092e4f',
+                            light: '#e8f1f8',
+                            teal: '#0d9488',
+                            accent: '#0284c7'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', 'Cairo', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-pharma-primary selection:text-white">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2.5 max-w-md w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Modal Backdrop -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4 overflow-y-auto">
+        <div id="modal-content" class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full p-6 fade-in my-auto"></div>
+    </div>
+
+    <!-- Main Application Root -->
+    <div id="app" class="flex-1 flex flex-col"></div>
+
+    <script>
+        // ==========================================
+        // 1. DEFAULT DATA & DATABASE SCHEMA (PHARMAPLAST S.A.E.)
+        // ==========================================
+        const STORAGE_KEY = 'pharmaplast_eval_db_v3';
+
+        function createInitialHistory() {
+            const now = new Date().toLocaleString('en-US', {
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit'
+            });
+            return [
+                {
+                    id: 'hist_init_1',
+                    timestamp: now,
+                    actorEmail: 'system@pharmaplast-online.com',
+                    actorRole: 'SYSTEM',
+                    category: 'DATABASE',
+                    action: 'Initialized Pharmaplast S.A.E. persistent database schema (users, departments, employees, evaluations, audit_logs, system_history).'
+                },
+                {
+                    id: 'hist_init_2',
+                    timestamp: now,
+                    actorEmail: 'hallelujah.farid@pharmaplast-online.com',
+                    actorRole: 'HR',
+                    category: 'ACCESS',
+                    action: 'Provisioned primary HR Master Administrator account (hallelujah.farid@pharmaplast-online.com) and department appraisal policies.'
+                }
+            ];
+        }
+
+        const DEFAULT_DATA = {
+            schemaVersion: '3.0',
+            formulaType: 'proportional',
+            users: [
+                {
+                    id: 'u_hr',
+                    email: 'hallelujah.farid@pharmaplast-online.com',
+                    username: 'hallelujah.farid@pharmaplast-online.com',
+                    password: 'h123@',
+                    role: 'HR',
+                    name: 'Hallelujah Farid / هليلوجا فريد',
+                    title: 'HR Director - People & Compensation',
+                    deptId: null,
+                    isActive: true,
+                    passwordChangedBySelf: true,
+                    createdAt: '2026-11-01'
+                },
+                {
+                    id: 'u_qc',
+                    email: 'mina.george@pharmaplast-online.com',
+                    username: 'mina.george@pharmaplast-online.com',
+                    password: '1234',
+                    role: 'MANAGER',
+                    name: 'أ. مينا جورج',
+                    title: 'Quality Control (QC) Manager',
+                    deptId: 'dept_qc',
+                    isActive: true,
+                    passwordChangedBySelf: false,
+                    createdAt: '2026-11-01'
+                },
+                {
+                    id: 'u_prod',
+                    email: 'bishoy.kamal@pharmaplast-online.com',
+                    username: 'bishoy.kamal@pharmaplast-online.com',
+                    password: '1234',
+                    role: 'MANAGER',
+                    name: 'م. بيشوي كمال',
+                    title: 'Production & Sterilization Manager',
+                    deptId: 'dept_prod',
+                    isActive: true,
+                    passwordChangedBySelf: false,
+                    createdAt: '2026-11-01'
+                },
+                {
+                    id: 'u_rnd',
+                    email: 'wasim.fares@pharmaplast-online.com',
+                    username: 'wasim.fares@pharmaplast-online.com',
+                    password: '1234',
+                    role: 'MANAGER',
+                    name: 'م. وسيم فارس',
+                    title: 'R&D & Regulatory Affairs Manager',
+                    deptId: 'dept_rnd',
+                    isActive: true,
+                    passwordChangedBySelf: false,
+                    createdAt: '2026-11-01'
+                },
+                {
+                    id: 'u_sc',
+                    email: 'sameh.abdelmassih@pharmaplast-online.com',
+                    username: 'sameh.abdelmassih@pharmaplast-online.com',
+                    password: '1234',
+                    role: 'MANAGER',
+                    name: 'أ. سامح عبد المسيح',
+                    title: 'Supply Chain & Warehouse Manager',
+                    deptId: 'dept_sc',
+                    isActive: true,
+                    passwordChangedBySelf: false,
+                    createdAt: '2026-11-01'
+                }
+            ],
+            departments: [
+                {
+                    id: 'dept_qc',
+                    name: 'Quality Control & Assurance (QC/QA)',
+                    code: 'QC',
+                    kpis: [
+                        { id: 'kpi_qc_1', title: 'cGMP & ISO 13485 Compliance & Zero Deviations', weight: 35 },
+                        { id: 'kpi_qc_2', title: 'Lab Testing Accuracy & Batch Release Turnaround', weight: 30 },
+                        { id: 'kpi_qc_3', title: 'Documentation Integrity & Audit Readiness', weight: 20 },
+                        { id: 'kpi_qc_4', title: 'CAPA Execution & Team Collaboration', weight: 15 }
+                    ]
+                },
+                {
+                    id: 'dept_prod',
+                    name: 'Production & Sterilization',
+                    code: 'PRD',
+                    kpis: [
+                        { id: 'kpi_prd_1', title: 'Production Plan Attainment & OEE Efficiency', weight: 35 },
+                        { id: 'kpi_prd_2', title: 'Cleanroom Gowning, Line Clearance & Sterility', weight: 30 },
+                        { id: 'kpi_prd_3', title: 'Scrap Reduction & Raw Material Yield', weight: 20 },
+                        { id: 'kpi_prd_4', title: 'EHS Safety Adherence & Shift Discipline', weight: 15 }
+                    ]
+                },
+                {
+                    id: 'dept_rnd',
+                    name: 'R&D & Regulatory Affairs',
+                    code: 'RND',
+                    kpis: [
+                        { id: 'kpi_rnd_1', title: 'Product Formulation & Medical Device Prototyping', weight: 35 },
+                        { id: 'kpi_rnd_2', title: 'Regulatory Dossier Accuracy (EDA / CE / ISO)', weight: 30 },
+                        { id: 'kpi_rnd_3', title: 'Project Milestone Adherence & Cost Control', weight: 20 },
+                        { id: 'kpi_rnd_4', title: 'Technical Innovation & Cross-Functional Support', weight: 15 }
+                    ]
+                },
+                {
+                    id: 'dept_sc',
+                    name: 'Supply Chain & Logistics',
+                    code: 'SCM',
+                    kpis: [
+                        { id: 'kpi_sc_1', title: 'Cold-Chain & Warehouse Inventory Accuracy', weight: 35 },
+                        { id: 'kpi_sc_2', title: 'On-Time In-Full (OTIF) Domestic & Export Dispatch', weight: 30 },
+                        { id: 'kpi_sc_3', title: 'FIFO/FEFO Expiry Management & Stock Protection', weight: 20 },
+                        { id: 'kpi_sc_4', title: 'Supplier Lead-Time Coordination & Reporting', weight: 15 }
+                    ]
+                }
+            ],
+            employees: [
+                { id: 'emp_1', code: 'PP-101', name: 'د. كريم عبد الله', jobTitle: 'Senior Microbiologist', deptId: 'dept_qc', baseSalary: 14500, targetBonusPct: 25 },
+                { id: 'emp_2', code: 'PP-102', name: 'أ. سارة إبراهيم حسن', jobTitle: 'QA Validation Specialist', deptId: 'dept_qc', baseSalary: 12000, targetBonusPct: 20 },
+                { id: 'emp_3', code: 'PP-103', name: 'كيميائي/ محمود رضا علي', jobTitle: 'Analytical QC Chemist', deptId: 'dept_qc', baseSalary: 11000, targetBonusPct: 15 },
+                { id: 'emp_4', code: 'PP-201', name: 'م. عمر طارق منصور', jobTitle: 'Production Line Supervisor', deptId: 'dept_prod', baseSalary: 15000, targetBonusPct: 30 },
+                { id: 'emp_5', code: 'PP-202', name: 'أ. هاني سيد محمد', jobTitle: 'EtO Sterilization Specialist', deptId: 'dept_prod', baseSalary: 12500, targetBonusPct: 20 },
+                { id: 'emp_6', code: 'PP-203', name: 'أ. مصطفى عادل فتحي', jobTitle: 'Packaging & Cleanroom Lead', deptId: 'dept_prod', baseSalary: 10500, targetBonusPct: 15 },
+                { id: 'emp_7', code: 'PP-301', name: 'د. مريم نبيل جرجس', jobTitle: 'Senior R&D Formulation Lead', deptId: 'dept_rnd', baseSalary: 16500, targetBonusPct: 25 },
+                { id: 'emp_8', code: 'PP-302', name: 'أ. يارا خالد حسين', jobTitle: 'Regulatory Affairs Specialist', deptId: 'dept_rnd', baseSalary: 13000, targetBonusPct: 20 },
+                { id: 'emp_9', code: 'PP-401', name: 'أ. تامر محمود سعيد', jobTitle: 'Warehouse & Inventory Controller', deptId: 'dept_sc', baseSalary: 11800, targetBonusPct: 20 },
+                { id: 'emp_10', code: 'PP-402', name: 'أ. نورهان أشرف كمال', jobTitle: 'Logistics & Export Coordinator', deptId: 'dept_sc', baseSalary: 11200, targetBonusPct: 15 }
+            ],
+            evaluations: {
+                'emp_1': {
+                    empId: 'emp_1',
+                    ratings: { kpi_qc_1: 5, kpi_qc_2: 4, kpi_qc_3: 5, kpi_qc_4: 4 },
+                    evaluatedBy: 'أ. مينا جورج',
+                    updatedAt: '2026-11-18 10:30 AM',
+                    auditLogs: []
+                },
+                'emp_4': {
+                    empId: 'emp_4',
+                    ratings: { kpi_prd_1: 4, kpi_prd_2: 5, kpi_prd_3: 4, kpi_prd_4: 4 },
+                    evaluatedBy: 'م. بيشوي كمال',
+                    updatedAt: '2026-11-19 02:15 PM',
+                    auditLogs: []
+                },
+                'emp_7': {
+                    empId: 'emp_7',
+                    ratings: { kpi_rnd_1: 5, kpi_rnd_2: 5, kpi_rnd_3: 4, kpi_rnd_4: 5 },
+                    evaluatedBy: 'م. وسيم فارس',
+                    updatedAt: '2026-11-20 11:00 AM',
+                    auditLogs: []
+                }
+            },
+            systemHistory: createInitialHistory()
+        };
+
+        // ==========================================
+        // 2. APPLICATION STATE & PERSISTENT DATABASE LAYER
+        // ==========================================
+        let state = {
+            currentUser: null,
+            hrActiveTab: 'results', // 'results' | 'employees' | 'managers' | 'kpis' | 'audit' | 'history' | 'database'
+            hrDeptFilter: 'ALL',
+            hrSearch: '',
+            historyCategoryFilter: 'ALL',
+            managerDraftRatings: {},
+            headcountImportDraft: null,
+            data: null,
+            lastSavedAt: null
+        };
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function recordHistory(category, action, actorOverride = null) {
+            if (!state.data) return;
+            if (!Array.isArray(state.data.systemHistory)) {
+                state.data.systemHistory = [];
+            }
+            const actor = actorOverride || state.currentUser;
+            const nowStr = new Date().toLocaleString('en-US', {
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+            state.data.systemHistory.unshift({
+                id: 'hist_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                timestamp: nowStr,
+                actorEmail: actor ? (actor.email || actor.username) : 'system@pharmaplast-online.com',
+                actorRole: actor ? actor.role : 'SYSTEM',
+                category,
+                action
+            });
+            if (state.data.systemHistory.length > 500) {
+                state.data.systemHistory = state.data.systemHistory.slice(0, 500);
+            }
+        }
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const merged = {
+                        ...JSON.parse(JSON.stringify(DEFAULT_DATA)),
+                        ...parsed
+                    };
+                    if (Array.isArray(merged.users)) {
+                        merged.users = merged.users.map(u => ({
+                            email: u.email || u.username || '',
+                            username: u.username || u.email || '',
+                            isActive: u.isActive !== undefined ? u.isActive : true,
+                            passwordChangedBySelf: Boolean(u.passwordChangedBySelf),
+                            ...u
+                        }));
+                        const hrIdx = merged.users.findIndex(u => u.id === 'u_hr' || u.role === 'HR');
+                        if (hrIdx === -1) {
+                            merged.users.unshift(JSON.parse(JSON.stringify(DEFAULT_DATA.users[0])));
+                        }
+                    }
+                    if (!Array.isArray(merged.systemHistory)) {
+                        merged.systemHistory = createInitialHistory();
+                    }
+                    state.lastSavedAt = new Date().toLocaleTimeString('en-US');
+                    return merged;
+                }
+            } catch (e) {
+                console.error('Error loading from database:', e);
+            }
+            const fresh = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+                state.lastSavedAt = new Date().toLocaleTimeString('en-US');
+            } catch (e) {
+                console.error('Error initializing database:', e);
+            }
+            return fresh;
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+                state.lastSavedAt = new Date().toLocaleTimeString('en-US');
+            } catch (e) {
+                console.error('Error saving to database:', e);
+                showToast('Database storage quota reached. Consider exporting a JSON backup.', 'warning');
+            }
+        }
+
+        // Encode/decode UTF-8 safe base64 for shareable URL links (supports Arabic names)
+        function encodeSyncPayload(obj) {
+            const jsonStr = JSON.stringify(obj);
+            const bytes = new TextEncoder().encode(jsonStr);
+            let binary = '';
+            bytes.forEach(b => { binary += String.fromCharCode(b); });
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decodeSyncPayload(b64) {
+            const normalized = b64.replace(/-/g, '+').replace(/_/g, '/');
+            const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+            const binary = atob(padded);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return JSON.parse(new TextDecoder().decode(bytes));
+        }
+
+        function loadFromShareableUrlIfPresent() {
+            try {
+                const hash = window.location.hash || '';
+                if (!hash.startsWith('#sync=')) return false;
+                const encoded = hash.slice(6);
+                if (!encoded) return false;
+                const sharedData = decodeSyncPayload(encoded);
+                if (sharedData && Array.isArray(sharedData.users) && Array.isArray(sharedData.departments) && Array.isArray(sharedData.employees)) {
+                    state.data = {
+                        ...JSON.parse(JSON.stringify(DEFAULT_DATA)),
+                        ...sharedData,
+                        evaluations: sharedData.evaluations || {},
+                        systemHistory: Array.isArray(sharedData.systemHistory) ? sharedData.systemHistory : createInitialHistory()
+                    };
+                    saveData();
+                    // Clean hash from address bar while keeping synced data in localStorage
+                    if (window.history && window.history.replaceState) {
+                        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+                    }
+                    setTimeout(() => showToast('Shared Pharmaplast workspace loaded successfully! You can now log in.', 'success'), 350);
+                    return true;
+                }
+            } catch (err) {
+                console.error('Failed to load shared URL payload:', err);
+            }
+            return false;
+        }
+
+        function openShareLinkModal() {
+            try {
+                const payload = {
+                    schemaVersion: state.data.schemaVersion,
+                    formulaType: state.data.formulaType,
+                    users: state.data.users,
+                    departments: state.data.departments,
+                    employees: state.data.employees,
+                    evaluations: state.data.evaluations
+                };
+                const encoded = encodeSyncPayload(payload);
+                const baseUrl = window.location.href.split('#')[0];
+                const shareUrl = `${baseUrl}#sync=${encoded}`;
+
+                openModal(`
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 rounded-xl bg-teal-100 text-teal-700">
+                                <i data-lucide="share-2" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-bold text-slate-800">Share Working App Link</h3>
+                                <p class="text-xs text-slate-500">Anyone opening this link gets the latest accounts, headcount &amp; evaluations</p>
+                            </div>
+                        </div>
+                        <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+
+                    <div class="mt-4 space-y-4">
+                        <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 leading-relaxed">
+                            <strong>How sharing works:</strong> This link embeds your current system snapshot (manager emails, departments, employees, and KPIs) so recipients can open it immediately and sign in without needing a separate server.
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">Shareable Snapshot URL</label>
+                            <textarea id="share-url-textarea" readonly rows="3"
+                                      class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono text-slate-700 outline-none focus:ring-2 focus:ring-pharma-primary">${escapeHtml(shareUrl)}</textarea>
+                        </div>
+
+                        <div class="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Close</button>
+                            <button type="button" onclick="copyShareUrl()" class="px-5 py-2 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white text-sm font-bold shadow inline-flex items-center gap-2">
+                                <i data-lucide="copy" class="w-4 h-4"></i>
+                                <span>Copy Share Link</span>
+                            </button>
+                        </div>
+                    </div>
+                `);
+            } catch (err) {
+                console.error(err);
+                showToast('Could not generate shareable link.', 'error');
+            }
+        }
+
+        function copyShareUrl() {
+            const el = document.getElementById('share-url-textarea');
+            if (!el) return;
+            el.select();
+            el.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('Shareable link copied to clipboard!', 'success');
+            } catch (e) {
+                showToast('Select the link text and press Ctrl+C to copy.', 'info');
+            }
+        }
+
+        function resetToDefaultData() {
+            const actor = state.currentUser;
+            const fresh = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            state.data = fresh;
+            recordHistory('DATABASE', 'Reset Pharmaplast database to factory baseline schema and baseline records.', actor);
+            saveData();
+            state.managerDraftRatings = {};
+            closeModal();
+            showToast('Database restored to baseline configuration.', 'success');
+            render();
+        }
+
+        function exportDatabaseJson() {
+            try {
+                recordHistory('DATABASE', 'Exported full JSON database snapshot for backup/archiving.');
+                saveData();
+                const payload = {
+                    exportedAt: new Date().toISOString(),
+                    organization: 'Pharmaplast S.A.E.',
+                    database: state.data
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const today = new Date().toISOString().slice(0, 10);
+                link.href = url;
+                link.download = `Pharmaplast_DB_Backup_${today}.json`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast('Database JSON backup downloaded successfully.', 'success');
+                render();
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to export JSON backup.', 'error');
+            }
+        }
+
+        function importDatabaseJson(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const candidateDb = parsed.database && Array.isArray(parsed.database.users) ? parsed.database : parsed;
+                    if (!candidateDb || !Array.isArray(candidateDb.users) || !Array.isArray(candidateDb.departments) || !Array.isArray(candidateDb.employees)) {
+                        showToast('Invalid database backup JSON structure.', 'error');
+                        return;
+                    }
+                    state.data = {
+                        ...JSON.parse(JSON.stringify(DEFAULT_DATA)),
+                        ...candidateDb,
+                        evaluations: candidateDb.evaluations || {},
+                        systemHistory: Array.isArray(candidateDb.systemHistory) ? candidateDb.systemHistory : []
+                    };
+                    recordHistory('DATABASE', `Restored database state from JSON backup file "${file.name}".`);
+                    saveData();
+                    state.managerDraftRatings = {};
+                    showToast(`Database restored from "${file.name}".`, 'success');
+                    render();
+                } catch (err) {
+                    console.error(err);
+                    showToast('Could not parse selected JSON backup file.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        state.data = loadData();
+
+        // ==========================================
+        // 3. CORE CALCULATION ENGINE (WEIGHTS & PAYROLL)
+        // ==========================================
+        function getDeptTotalWeight(dept) {
+            if (!dept || !dept.kpis) return 0;
+            return dept.kpis.reduce((sum, k) => sum + Number(k.weight || 0), 0);
+        }
+
+        function calculateEmployeeMetrics(emp) {
+            const dept = state.data.departments.find(d => d.id === emp.deptId);
+            const evaluation = state.data.evaluations[emp.id];
+
+            if (!dept || !evaluation || !evaluation.ratings) {
+                return {
+                    evaluated: false,
+                    percentage: 0,
+                    weightedPoints: 0,
+                    totalWeight: getDeptTotalWeight(dept),
+                    baseSalary: Number(emp.baseSalary),
+                    targetBonusAmount: Number(emp.baseSalary) * (Number(emp.targetBonusPct) / 100),
+                    earnedBonus: 0,
+                    finalSalary: Number(emp.baseSalary),
+                    tierLabel: 'Pending Appraisal'
+                };
+            }
+
+            let weightedSum = 0;
+            let totalWeight = 0;
+
+            dept.kpis.forEach(kpi => {
+                const rate = Number(evaluation.ratings[kpi.id] || 0);
+                const weight = Number(kpi.weight || 0);
+                weightedSum += (rate / 5) * weight;
+                totalWeight += weight;
+            });
+
+            const percentage = totalWeight > 0
+                ? Number(((weightedSum / totalWeight) * 100).toFixed(2))
+                : 0;
+
+            const baseSalary = Number(emp.baseSalary || 0);
+            const targetBonusPct = Number(emp.targetBonusPct || 0);
+            const targetBonusAmount = baseSalary * (targetBonusPct / 100);
+
+            let earnedBonus = 0;
+            let finalSalary = baseSalary;
+
+            if (state.data.formulaType === 'proportional') {
+                earnedBonus = targetBonusAmount * (percentage / 100);
+                finalSalary = baseSalary + earnedBonus;
+            } else if (state.data.formulaType === 'tiered') {
+                let multiplier = 0;
+                if (percentage >= 90) multiplier = 1.20;
+                else if (percentage >= 75) multiplier = 1.00;
+                else if (percentage >= 60) multiplier = 0.75;
+                else multiplier = 0;
+                earnedBonus = targetBonusAmount * multiplier;
+                finalSalary = baseSalary + earnedBonus;
+            } else if (state.data.formulaType === 'direct') {
+                finalSalary = baseSalary * (percentage / 100);
+                earnedBonus = finalSalary - baseSalary;
+            }
+
+            let tierLabel = 'Needs Improvement';
+            if (percentage >= 90) tierLabel = 'Outstanding';
+            else if (percentage >= 80) tierLabel = 'Exceeds Expectations';
+            else if (percentage >= 70) tierLabel = 'Meets Expectations';
+            else if (percentage >= 60) tierLabel = 'Satisfactory';
+
+            return {
+                evaluated: true,
+                percentage,
+                weightedPoints: Number(weightedSum.toFixed(2)),
+                totalWeight,
+                baseSalary,
+                targetBonusAmount: Math.round(targetBonusAmount),
+                earnedBonus: Math.round(earnedBonus),
+                finalSalary: Math.round(finalSalary),
+                tierLabel
+            };
+        }
+
+        function formatCurrency(num) {
+            return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(num) + ' EGP';
+        }
+
+        // ==========================================
+        // 4. UI HELPERS (TOASTS & MODALS)
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const styles = {
+                success: 'bg-emerald-900 text-white border-emerald-700',
+                error: 'bg-rose-900 text-white border-rose-700',
+                warning: 'bg-amber-900 text-white border-amber-700',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-octagon',
+                warning: 'alert-triangle',
+                info: 'info'
+            };
+
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto flex items-center gap-3 px-4 py-3.5 rounded-xl border shadow-xl text-sm font-medium fade-in ${styles[type] || styles.info}`;
+            el.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-5 h-5 shrink-0"></i>
+                <span class="flex-1 leading-snug" dir="auto">${escapeHtml(message)}</span>
+            `;
+            container.appendChild(el);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-6px)';
+                el.style.transition = 'all 0.25s ease';
+                setTimeout(() => el.remove(), 250);
+            }, 3800);
+        }
+
+        function openModal(htmlContent) {
+            const backdrop = document.getElementById('modal-backdrop');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = htmlContent;
+            backdrop.classList.remove('hidden');
+            backdrop.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeModal() {
+            const backdrop = document.getElementById('modal-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.classList.remove('flex');
+        }
+
+        // ==========================================
+        // 5. AUTHENTICATION & SELF-SERVICE PASSWORD
+        // ==========================================
+        function handleLogin(e) {
+            e.preventDefault();
+            const identifier = document.getElementById('login-email').value.trim().toLowerCase();
+            const password = document.getElementById('login-password').value;
+
+            const user = state.data.users.find(
+                u => (u.email.toLowerCase() === identifier || (u.username && u.username.toLowerCase() === identifier)) && u.password === password
+            );
+
+            if (!user) {
+                showToast('Invalid corporate email or password. Please try again.', 'error');
+                return;
+            }
+            if (user.isActive === false) {
+                showToast('This account is currently deactivated. Please contact HR Admin.', 'error');
+                return;
+            }
+
+            loginAsUser(user);
+        }
+
+        function loginAsUser(user) {
+            state.currentUser = user;
+            state.managerDraftRatings = {};
+            recordHistory('AUTH', `Signed in to ${user.role === 'HR' ? 'HR Master Dashboard' : 'Department Manager Portal'} (${user.name}).`, user);
+            saveData();
+            showToast(`Welcome back, ${user.name}!`, 'success');
+            render();
+        }
+
+        function logout() {
+            const prevUser = state.currentUser;
+            if (prevUser) {
+                recordHistory('AUTH', `Signed out from session (${prevUser.name}).`, prevUser);
+                saveData();
+            }
+            state.currentUser = null;
+            state.managerDraftRatings = {};
+            render();
+            showToast('Signed out securely.', 'info');
+        }
+
+        function openSelfChangePasswordModal() {
+            const user = state.currentUser;
+            if (!user) return;
+
+            openModal(`
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 rounded-xl bg-pharma-light text-pharma-primary">
+                            <i data-lucide="key-round" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Change My Portal Password</h3>
+                            <p class="text-xs text-slate-500">Account: <span class="font-mono font-semibold text-pharma-primary">${escapeHtml(user.email)}</span></p>
+                        </div>
+                    </div>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form onsubmit="submitSelfPasswordChange(event)" class="mt-4 space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Current Password *</label>
+                        <input id="self-old-pwd" type="password" required placeholder="Enter current password"
+                               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">New Password (min 6 characters) *</label>
+                        <input id="self-new-pwd" type="password" required minlength="6" oninput="updatePasswordStrength(this.value)"
+                               placeholder="Choose a strong personal password"
+                               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                        <div class="mt-1.5 flex items-center gap-2">
+                            <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div id="pwd-strength-bar" class="h-full w-0 transition-all duration-300 bg-rose-500"></div>
+                            </div>
+                            <span id="pwd-strength-label" class="text-[11px] font-bold text-slate-400">Too short</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Confirm New Password *</label>
+                        <input id="self-confirm-pwd" type="password" required minlength="6" placeholder="Re-enter your new password"
+                               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white text-sm font-bold shadow">Update My Password</button>
+                    </div>
+                </form>
+            `);
+        }
+
+        function updatePasswordStrength(val) {
+            const bar = document.getElementById('pwd-strength-bar');
+            const label = document.getElementById('pwd-strength-label');
+            if (!bar || !label) return;
+
+            let score = 0;
+            if (val.length >= 6) score += 1;
+            if (val.length >= 8) score += 1;
+            if (/[A-Z]/.test(val) || /[0-9]/.test(val)) score += 1;
+            if (/[^A-Za-z0-9]/.test(val)) score += 1;
+
+            if (val.length === 0) {
+                bar.style.width = '0%';
+                label.textContent = 'Too short';
+                label.className = 'text-[11px] font-bold text-slate-400';
+            } else if (score <= 1) {
+                bar.style.width = '30%';
+                bar.className = 'h-full transition-all duration-300 bg-rose-500';
+                label.textContent = 'Weak';
+                label.className = 'text-[11px] font-bold text-rose-600';
+            } else if (score <= 3) {
+                bar.style.width = '68%';
+                bar.className = 'h-full transition-all duration-300 bg-amber-500';
+                label.textContent = 'Good';
+                label.className = 'text-[11px] font-bold text-amber-600';
+            } else {
+                bar.style.width = '100%';
+                bar.className = 'h-full transition-all duration-300 bg-emerald-500';
+                label.textContent = 'Strong';
+                label.className = 'text-[11px] font-bold text-emerald-600';
+            }
+        }
+
+        function submitSelfPasswordChange(e) {
+            e.preventDefault();
+            const oldPwd = document.getElementById('self-old-pwd').value;
+            const newPwd = document.getElementById('self-new-pwd').value;
+            const confirmPwd = document.getElementById('self-confirm-pwd').value;
+
+            const userIdx = state.data.users.findIndex(u => u.id === state.currentUser.id);
+            if (userIdx === -1) return;
+
+            if (state.data.users[userIdx].password !== oldPwd) {
+                showToast('Current password is incorrect.', 'error');
+                return;
+            }
+            if (newPwd.length < 6) {
+                showToast('New password must be at least 6 characters long.', 'warning');
+                return;
+            }
+            if (newPwd !== confirmPwd) {
+                showToast('New password and confirmation do not match.', 'error');
+                return;
+            }
+            if (newPwd === oldPwd) {
+                showToast('New password must be different from your current password.', 'warning');
+                return;
+            }
+
+            state.data.users[userIdx].password = newPwd;
+            state.data.users[userIdx].passwordChangedBySelf = true;
+            state.currentUser = state.data.users[userIdx];
+            recordHistory('SECURITY', `Updated own portal password for account ${state.currentUser.email}.`, state.currentUser);
+            saveData();
+            closeModal();
+            showToast('Your password has been updated securely!', 'success');
+            render();
+        }
+
+        // ==========================================
+        // 6. EXCEL EXPORT & HEADCOUNT IMPORT (SHEETJS - UTF-8 ARABIC SAFE)
+        // ==========================================
+        function downloadHeadcountTemplate() {
+            try {
+                const wb = XLSX.utils.book_new();
+                const templateRows = [
+                    {
+                        'Employee Code': 'PP-501',
+                        'Employee Name': 'د. أحمد محمود الشناوي',
+                        'Job Title': 'Senior QA Compliance Specialist',
+                        'Department': 'Quality Control & Assurance (QC/QA)',
+                        'Base Salary (EGP)': 14000,
+                        'Target Bonus (%)': 20
+                    },
+                    {
+                        'Employee Code': 'PP-502',
+                        'Employee Name': 'م. نهى سامي عبد الفتاح',
+                        'Job Title': 'Cleanroom Production Engineer',
+                        'Department': 'Production & Sterilization',
+                        'Base Salary (EGP)': 13500,
+                        'Target Bonus (%)': 25
+                    },
+                    {
+                        'Employee Code': 'PP-503',
+                        'Employee Name': 'أ. يوسف إبراهيم حسن',
+                        'Job Title': 'Biomedical Packaging Technician',
+                        'Department': 'Engineering & Maintenance',
+                        'Base Salary (EGP)': 11500,
+                        'Target Bonus (%)': 15
+                    }
+                ];
+
+                const ws = XLSX.utils.json_to_sheet(templateRows);
+                ws['!cols'] = [
+                    { wch: 16 }, { wch: 28 }, { wch: 30 }, { wch: 34 }, { wch: 20 }, { wch: 18 }
+                ];
+                XLSX.utils.book_append_sheet(wb, ws, 'Headcount Template');
+
+                XLSX.writeFile(wb, 'Pharmaplast_Headcount_Import_Template.xlsx');
+                recordHistory('EXPORT', 'Downloaded Pharmaplast Headcount Excel Import Template (.xlsx).');
+                saveData();
+                showToast('Headcount Excel template downloaded!', 'success');
+                if (state.hrActiveTab === 'history') render();
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to generate headcount template.', 'error');
+            }
+        }
+
+        function triggerHeadcountUpload() {
+            const input = document.getElementById('hr-headcount-file-input');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        function detectHeadcountColumn(headers, candidates) {
+            const normalized = headers.map(h => ({
+                raw: h,
+                clean: String(h).trim().toLowerCase().replace(/[\s_\-().%/]+/g, '')
+            }));
+            for (const cand of candidates) {
+                const target = cand.toLowerCase().replace(/[\s_\-().%/]+/g, '');
+                const exact = normalized.find(h => h.clean === target);
+                if (exact) return exact.raw;
+            }
+            for (const cand of candidates) {
+                const target = cand.toLowerCase().replace(/[\s_\-().%/]+/g, '');
+                const partial = normalized.find(h => h.clean.includes(target) || target.includes(h.clean));
+                if (partial) return partial.raw;
+            }
+            return '';
+        }
+
+        function handleHeadcountFileSelected(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array', codepage: 65001 });
+                    const firstSheetName = workbook.SheetNames[0];
+                    if (!firstSheetName) {
+                        showToast('The uploaded spreadsheet contains no worksheets.', 'error');
+                        return;
+                    }
+
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+                    if (!rawRows || rawRows.length === 0) {
+                        showToast('No employee rows were found in the uploaded file.', 'warning');
+                        return;
+                    }
+
+                    const headers = Object.keys(rawRows[0]);
+                    const mapping = {
+                        code: detectHeadcountColumn(headers, ['employeecode', 'code', 'id', 'empid', 'empcode', 'الكود', 'كودالموظف', 'الرقمالوظيفي', 'كود']),
+                        name: detectHeadcountColumn(headers, ['employeename', 'fullname', 'name', 'الاسم', 'اسمالموظف', 'الموظف']),
+                        jobTitle: detectHeadcountColumn(headers, ['jobtitle', 'title', 'position', 'role', 'المسمىالوظيفي', 'الوظيفة', 'المسمى']),
+                        department: detectHeadcountColumn(headers, ['department', 'dept', 'division', 'section', 'القسم', 'الادارة', 'الإدارة']),
+                        baseSalary: detectHeadcountColumn(headers, ['basesalaryegp', 'basesalary', 'salary', 'basic', 'basicsalary', 'المرتب', 'الراتب', 'الراتبالاساسي', 'المرتبالاساسي']),
+                        targetBonusPct: detectHeadcountColumn(headers, ['targetbonus', 'bonus', 'incentive', 'maxbonus', 'نسبةالحافز', 'الحافز', 'البونص'])
+                    };
+
+                    state.headcountImportDraft = {
+                        fileName: file.name,
+                        sheetNames: workbook.SheetNames,
+                        selectedSheet: firstSheetName,
+                        workbook,
+                        headers,
+                        rawRows,
+                        mapping,
+                        importMode: 'merge'
+                    };
+
+                    renderHeadcountImportModal();
+                } catch (err) {
+                    console.error('Excel parse error:', err);
+                    showToast('Could not read the uploaded file. Please ensure it is a valid .xlsx, .xls, or .csv file.', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function switchHeadcountSheet(sheetName) {
+            const draft = state.headcountImportDraft;
+            if (!draft || !draft.workbook) return;
+            const ws = draft.workbook.Sheets[sheetName];
+            const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            if (!rawRows || rawRows.length === 0) {
+                showToast(`Sheet "${sheetName}" is empty.`, 'warning');
+                return;
+            }
+            const headers = Object.keys(rawRows[0]);
+            draft.selectedSheet = sheetName;
+            draft.headers = headers;
+            draft.rawRows = rawRows;
+            draft.mapping = {
+                code: detectHeadcountColumn(headers, ['employeecode', 'code', 'id', 'empid', 'empcode', 'الكود', 'كودالموظف', 'الرقمالوظيفي', 'كود']),
+                name: detectHeadcountColumn(headers, ['employeename', 'fullname', 'name', 'الاسم', 'اسمالموظف', 'الموظف']),
+                jobTitle: detectHeadcountColumn(headers, ['jobtitle', 'title', 'position', 'role', 'المسمىالوظيفي', 'الوظيفة', 'المسمى']),
+                department: detectHeadcountColumn(headers, ['department', 'dept', 'division', 'section', 'القسم', 'الادارة', 'الإدارة']),
+                baseSalary: detectHeadcountColumn(headers, ['basesalaryegp', 'basesalary', 'salary', 'basic', 'basicsalary', 'المرتب', 'الراتب', 'الراتبالاساسي', 'المرتبالاساسي']),
+                targetBonusPct: detectHeadcountColumn(headers, ['targetbonus', 'bonus', 'incentive', 'maxbonus', 'نسبةالحافز', 'الحافز', 'البونص'])
+            };
+            renderHeadcountImportModal();
+        }
+
+        function updateHeadcountMapping(field, headerVal) {
+            if (!state.headcountImportDraft) return;
+            state.headcountImportDraft.mapping[field] = headerVal;
+            renderHeadcountImportModal();
+        }
+
+        function setHeadcountImportMode(mode) {
+            if (!state.headcountImportDraft) return;
+            state.headcountImportDraft.importMode = mode;
+            renderHeadcountImportModal();
+        }
+
+        function findDepartmentMatch(deptText) {
+            const clean = String(deptText || '').trim().toLowerCase();
+            if (!clean) return null;
+            return state.data.departments.find(d =>
+                d.name.toLowerCase() === clean ||
+                d.code.toLowerCase() === clean ||
+                d.name.toLowerCase().includes(clean) ||
+                clean.includes(d.code.toLowerCase())
+            ) || null;
+        }
+
+        function analyzeHeadcountRows() {
+            const draft = state.headcountImportDraft;
+            if (!draft) return { parsedRows: [], validCount: 0, updateCount: 0, newCount: 0, invalidCount: 0, newDepts: [] };
+
+            const m = draft.mapping;
+            const seenNewDepts = new Map();
+            const parsedRows = [];
+            let validCount = 0;
+            let updateCount = 0;
+            let newCount = 0;
+            let invalidCount = 0;
+
+            draft.rawRows.forEach((row, index) => {
+                const rawName = m.name ? String(row[m.name] ?? '').trim() : '';
+                const rawCode = m.code ? String(row[m.code] ?? '').trim() : '';
+                const rawTitle = m.jobTitle ? String(row[m.jobTitle] ?? '').trim() : '';
+                const rawDept = m.department ? String(row[m.department] ?? '').trim() : '';
+                const rawSalaryStr = m.baseSalary ? String(row[m.baseSalary] ?? '').replace(/[^0-9.-]/g, '') : '';
+                const rawBonusStr = m.targetBonusPct ? String(row[m.targetBonusPct] ?? '').replace(/[^0-9.-]/g, '') : '';
+
+                const code = rawCode || `PP-${600 + index}`;
+                const jobTitle = rawTitle || 'Specialist';
+                const baseSalary = rawSalaryStr !== '' && !isNaN(Number(rawSalaryStr)) && Number(rawSalaryStr) > 0 ? Number(rawSalaryStr) : 10000;
+                const targetBonusPct = rawBonusStr !== '' && !isNaN(Number(rawBonusStr)) && Number(rawBonusStr) >= 0 ? Number(rawBonusStr) : 15;
+
+                if (!rawName || !rawDept) {
+                    invalidCount++;
+                    parsedRows.push({
+                        rowNum: index + 2,
+                        valid: false,
+                        error: !rawName && !rawDept ? 'Missing Name & Department' : (!rawName ? 'Missing Employee Name' : 'Missing Department'),
+                        code,
+                        name: rawName || '—',
+                        jobTitle,
+                        deptName: rawDept || '—',
+                        matchedDept: null,
+                        isNewDept: false,
+                        baseSalary,
+                        targetBonusPct,
+                        existingEmp: null
+                    });
+                    return;
+                }
+
+                validCount++;
+                const matchedDept = findDepartmentMatch(rawDept);
+                let isNewDept = false;
+                if (!matchedDept) {
+                    isNewDept = true;
+                    const key = rawDept.toLowerCase();
+                    if (!seenNewDepts.has(key)) {
+                        seenNewDepts.set(key, rawDept);
+                    }
+                }
+
+                const existingEmp = state.data.employees.find(e =>
+                    (rawCode && e.code.toLowerCase() === rawCode.toLowerCase()) ||
+                    e.name.trim().toLowerCase() === rawName.toLowerCase()
+                ) || null;
+
+                if (existingEmp && draft.importMode === 'merge') {
+                    updateCount++;
+                } else {
+                    newCount++;
+                }
+
+                parsedRows.push({
+                    rowNum: index + 2,
+                    valid: true,
+                    error: '',
+                    code,
+                    name: rawName,
+                    jobTitle,
+                    deptName: matchedDept ? matchedDept.name : rawDept,
+                    matchedDept,
+                    isNewDept,
+                    baseSalary,
+                    targetBonusPct,
+                    existingEmp
+                });
+            });
+
+            return {
+                parsedRows,
+                validCount,
+                updateCount,
+                newCount,
+                invalidCount,
+                newDepts: Array.from(seenNewDepts.values())
+            };
+        }
+
+        function renderHeadcountImportModal() {
+            const draft = state.headcountImportDraft;
+            if (!draft) return;
+
+            const analysis = analyzeHeadcountRows();
+            const headerOptions = (selectedVal) => `
+                <option value="">-- Not Mapped --</option>
+                ${draft.headers.map(h => `<option value="${escapeHtml(h)}" ${h === selectedVal ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('')}
+            `;
+
+            const sheetSelector = draft.sheetNames.length > 1 ? `
+                <div class="flex items-center gap-2">
+                    <label class="text-xs font-bold text-slate-600">Worksheet:</label>
+                    <select onchange="switchHeadcountSheet(this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white outline-none">
+                        ${draft.sheetNames.map(s => `<option value="${escapeHtml(s)}" ${s === draft.selectedSheet ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+                    </select>
+                </div>
+            ` : '';
+
+            openModal(`
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 rounded-xl bg-emerald-100 text-emerald-700">
+                            <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Import Headcount from Excel</h3>
+                            <p class="text-xs text-slate-500">File: <strong class="text-slate-700">${escapeHtml(draft.fileName)}</strong> (${draft.rawRows.length} rows detected)</p>
+                        </div>
+                    </div>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="mt-4 space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+                    <!-- Import Mode & Sheet Selector -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-bold text-slate-700">Sync Mode:</span>
+                            <button type="button" onclick="setHeadcountImportMode('merge')"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${draft.importMode === 'merge' ? 'bg-pharma-primary text-white border-pharma-primary' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">
+                                Merge & Upsert (Keep Existing Evaluations)
+                            </button>
+                            <button type="button" onclick="setHeadcountImportMode('replace')"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${draft.importMode === 'replace' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">
+                                Replace Full Headcount
+                            </button>
+                        </div>
+                        ${sheetSelector}
+                    </div>
+
+                    <!-- Column Mapping Grid -->
+                    <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                        <p class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">Column Mapping (Auto-Detected English & Arabic Headers)</p>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Employee Name *</label>
+                                <select onchange="updateHeadcountMapping('name', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-pharma-primary">
+                                    ${headerOptions(draft.mapping.name)}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Department *</label>
+                                <select onchange="updateHeadcountMapping('department', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-pharma-primary">
+                                    ${headerOptions(draft.mapping.department)}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Employee Code / ID</label>
+                                <select onchange="updateHeadcountMapping('code', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-pharma-primary">
+                                    ${headerOptions(draft.mapping.code)}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Job Title / Position</label>
+                                <select onchange="updateHeadcountMapping('jobTitle', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-pharma-primary">
+                                    ${headerOptions(draft.mapping.jobTitle)}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Base Salary (EGP)</label>
+                                <select onchange="updateHeadcountMapping('baseSalary', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-pharma-primary">
+                                    ${headerOptions(draft.mapping.baseSalary)}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Target Bonus (%)</label>
+                                <select onchange="updateHeadcountMapping('targetBonusPct', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-pharma-primary">
+                                    ${headerOptions(draft.mapping.targetBonusPct)}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Summary Pills -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                        <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                            <span class="text-lg font-extrabold text-emerald-700 block">${analysis.newCount}</span>
+                            <span class="text-[11px] font-bold text-emerald-800">New Employees</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+                            <span class="text-lg font-extrabold text-pharma-primary block">${analysis.updateCount}</span>
+                            <span class="text-[11px] font-bold text-sky-900">Existing Updates</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
+                            <span class="text-lg font-extrabold text-indigo-700 block">${analysis.newDepts.length}</span>
+                            <span class="text-[11px] font-bold text-indigo-900">New Departments</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+                            <span class="text-lg font-extrabold text-rose-700 block">${analysis.invalidCount}</span>
+                            <span class="text-[11px] font-bold text-rose-900">Skipped Rows</span>
+                        </div>
+                    </div>
+
+                    ${analysis.newDepts.length > 0 ? `
+                        <div class="p-3 rounded-xl bg-indigo-50/80 border border-indigo-200 text-xs text-indigo-900">
+                            <strong>Auto-Provisioned Departments:</strong>
+                            <span>${analysis.newDepts.map(d => escapeHtml(d)).join(', ')}</span>
+                            <span class="block text-[11px] text-indigo-700 mt-0.5">These departments will be created automatically with a balanced 100% baseline KPI template so you can assign a Department Manager right away.</span>
+                        </div>
+                    ` : ''}
+
+                    <!-- Preview Table -->
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="max-h-52 overflow-y-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead class="bg-slate-100 sticky top-0 text-[10px] font-extrabold text-slate-600 uppercase">
+                                    <tr>
+                                        <th class="py-2 px-3">Row</th>
+                                        <th class="py-2 px-3">Action</th>
+                                        <th class="py-2 px-3">Code</th>
+                                        <th class="py-2 px-3">Name</th>
+                                        <th class="py-2 px-3">Department</th>
+                                        <th class="py-2 px-3">Base Salary</th>
+                                        <th class="py-2 px-3">Bonus %</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    ${analysis.parsedRows.slice(0, 60).map(r => `
+                                        <tr class="${r.valid ? 'bg-white' : 'bg-rose-50/70'}">
+                                            <td class="py-2 px-3 font-mono text-slate-400">#${r.rowNum}</td>
+                                            <td class="py-2 px-3">
+                                                ${!r.valid
+                                                    ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">${escapeHtml(r.error)}</span>`
+                                                    : (r.existingEmp && draft.importMode === 'merge'
+                                                        ? `<span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">Update</span>`
+                                                        : `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Add New</span>`)
+                                                }
+                                            </td>
+                                            <td class="py-2 px-3 font-mono font-bold text-slate-700">${escapeHtml(r.code)}</td>
+                                            <td class="py-2 px-3 font-bold text-slate-900" dir="auto">${escapeHtml(r.name)}</td>
+                                            <td class="py-2 px-3">
+                                                <span class="font-semibold text-slate-700">${escapeHtml(r.deptName)}</span>
+                                                ${r.isNewDept ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">New Dept</span>` : ''}
+                                            </td>
+                                            <td class="py-2 px-3 font-semibold text-slate-700">${r.valid ? formatCurrency(r.baseSalary) : '—'}</td>
+                                            <td class="py-2 px-3 font-semibold text-teal-700">${r.valid ? r.targetBonusPct + '%' : '—'}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-4 mt-4 border-t border-slate-100">
+                    <span class="text-xs text-slate-500">Ready to sync <strong>${analysis.validCount}</strong> valid employee record(s).</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                        <button type="button" onclick="confirmHeadcountImport()" ${analysis.validCount === 0 ? 'disabled' : ''}
+                                class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold shadow inline-flex items-center gap-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            <span>Confirm & Sync Headcount</span>
+                        </button>
+                    </div>
+                </div>
+            `);
+        }
+
+        function confirmHeadcountImport() {
+            const draft = state.headcountImportDraft;
+            if (!draft) return;
+
+            const analysis = analyzeHeadcountRows();
+            if (analysis.validCount === 0) {
+                showToast('No valid employee rows to import. Please check column mappings.', 'warning');
+                return;
+            }
+
+            const createdDeptNames = [];
+            analysis.newDepts.forEach((deptName, idx) => {
+                if (!findDepartmentMatch(deptName)) {
+                    const cleanCode = deptName.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4) || `DPT${idx + 1}`;
+                    const newDept = {
+                        id: 'dept_' + Date.now() + '_' + idx,
+                        name: deptName,
+                        code: cleanCode,
+                        kpis: [
+                            { id: 'kpi_' + Date.now() + '_' + idx + '_1', title: 'Core Operational Execution & Quality Standards', weight: 40 },
+                            { id: 'kpi_' + Date.now() + '_' + idx + '_2', title: 'SOP & ISO Compliance Adherence', weight: 30 },
+                            { id: 'kpi_' + Date.now() + '_' + idx + '_3', title: 'Teamwork, Punctuality & Continuous Improvement', weight: 30 }
+                        ]
+                    };
+                    state.data.departments.push(newDept);
+                    createdDeptNames.push(deptName);
+                }
+            });
+
+            if (draft.importMode === 'replace') {
+                state.data.employees = [];
+                state.data.evaluations = {};
+            }
+
+            let addedCount = 0;
+            let updatedCount = 0;
+
+            analysis.parsedRows.filter(r => r.valid).forEach((r, idx) => {
+                const dept = findDepartmentMatch(r.deptName);
+                if (!dept) return;
+
+                if (draft.importMode === 'merge' && r.existingEmp) {
+                    const empIdx = state.data.employees.findIndex(e => e.id === r.existingEmp.id);
+                    if (empIdx !== -1) {
+                        const oldDeptId = state.data.employees[empIdx].deptId;
+                        state.data.employees[empIdx] = {
+                            ...state.data.employees[empIdx],
+                            code: r.code,
+                            name: r.name,
+                            jobTitle: r.jobTitle,
+                            deptId: dept.id,
+                            baseSalary: r.baseSalary,
+                            targetBonusPct: r.targetBonusPct
+                        };
+                        if (oldDeptId !== dept.id) {
+                            delete state.data.evaluations[r.existingEmp.id];
+                        }
+                        updatedCount++;
+                    }
+                } else {
+                    state.data.employees.push({
+                        id: 'emp_' + Date.now() + '_' + idx,
+                        code: r.code,
+                        name: r.name,
+                        jobTitle: r.jobTitle,
+                        deptId: dept.id,
+                        baseSalary: r.baseSalary,
+                        targetBonusPct: r.targetBonusPct
+                    });
+                    addedCount++;
+                }
+            });
+
+            const summaryMsg = `Imported headcount from "${draft.fileName}" (${draft.importMode.toUpperCase()} mode): ${addedCount} added, ${updatedCount} updated${createdDeptNames.length > 0 ? `, ${createdDeptNames.length} new department(s) created [${createdDeptNames.join(', ')}]` : ''}.`;
+            recordHistory('EMPLOYEE', summaryMsg);
+            saveData();
+
+            state.headcountImportDraft = null;
+            state.hrActiveTab = 'employees';
+            closeModal();
+            showToast(`Headcount synced! ${addedCount} added, ${updatedCount} updated.`, 'success');
+            render();
+        }
+
+        function exportToExcel() {
+            try {
+                const wb = XLSX.utils.book_new();
+
+                // Sheet 1: Payroll & Appraisal Summary
+                const summaryRows = state.data.employees.map(emp => {
+                    const dept = state.data.departments.find(d => d.id === emp.deptId);
+                    const metrics = calculateEmployeeMetrics(emp);
+                    const evalData = state.data.evaluations[emp.id];
+                    return {
+                        'Employee Code': emp.code,
+                        'Employee Name': emp.name,
+                        'Job Title': emp.jobTitle,
+                        'Department': dept ? dept.name : 'Unassigned',
+                        'Appraisal Status': metrics.evaluated ? 'Completed' : 'Pending',
+                        'Weighted Score (%)': metrics.evaluated ? `${metrics.percentage}%` : '—',
+                        'Performance Rating Tier': metrics.tierLabel,
+                        'Base Salary (EGP)': metrics.baseSalary,
+                        'Target Bonus (%)': `${emp.targetBonusPct}%`,
+                        'Earned Performance Bonus (EGP)': metrics.earnedBonus,
+                        'Final Payable Salary (EGP)': metrics.finalSalary,
+                        'Evaluated By': evalData ? evalData.evaluatedBy : '—',
+                        'Last Updated': evalData ? evalData.updatedAt : '—',
+                        'Evidence-Backed Edits Count': evalData ? evalData.auditLogs.length : 0
+                    };
+                });
+
+                const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+                wsSummary['!cols'] = [
+                    { wch: 14 }, { wch: 24 }, { wch: 26 }, { wch: 30 },
+                    { wch: 16 }, { wch: 18 }, { wch: 22 }, { wch: 18 },
+                    { wch: 16 }, { wch: 26 }, { wch: 24 }, { wch: 22 },
+                    { wch: 22 }, { wch: 24 }
+                ];
+                XLSX.utils.book_append_sheet(wb, wsSummary, 'Payroll & Scores Summary');
+
+                // Sheet 2: Detailed KPI Breakdown
+                const detailRows = [];
+                state.data.employees.forEach(emp => {
+                    const dept = state.data.departments.find(d => d.id === emp.deptId);
+                    const evalData = state.data.evaluations[emp.id];
+                    if (dept) {
+                        dept.kpis.forEach(kpi => {
+                            const rate = evalData ? (evalData.ratings[kpi.id] || 0) : 0;
+                            const weightedScore = rate > 0 ? Number(((rate / 5) * kpi.weight).toFixed(2)) : 0;
+                            detailRows.push({
+                                'Employee Code': emp.code,
+                                'Employee Name': emp.name,
+                                'Department': dept.name,
+                                'KPI Criterion': kpi.title,
+                                'KPI Weight (%)': `${kpi.weight}%`,
+                                'Manager Rating (1-5)': rate > 0 ? rate : 'Not Rated',
+                                'Weighted Contribution (%)': rate > 0 ? `${weightedScore}%` : '—'
+                            });
+                        });
+                    }
+                });
+                const wsDetails = XLSX.utils.json_to_sheet(detailRows);
+                wsDetails['!cols'] = [
+                    { wch: 14 }, { wch: 24 }, { wch: 28 }, { wch: 44 },
+                    { wch: 15 }, { wch: 20 }, { wch: 24 }
+                ];
+                XLSX.utils.book_append_sheet(wb, wsDetails, 'KPI Breakdown');
+
+                // Sheet 3: Evidence-Backed Audit Log
+                const auditRows = [];
+                Object.values(state.data.evaluations).forEach(ev => {
+                    const emp = state.data.employees.find(e => e.id === ev.empId);
+                    if (ev.auditLogs && ev.auditLogs.length > 0) {
+                        ev.auditLogs.forEach(log => {
+                            auditRows.push({
+                                'Timestamp': log.timestamp,
+                                'Employee Code': emp ? emp.code : ev.empId,
+                                'Employee Name': emp ? emp.name : '',
+                                'Modified By': log.editorName,
+                                'Previous Score (%)': `${log.oldScorePct}%`,
+                                'New Score (%)': `${log.newScorePct}%`,
+                                'Justification Reason': log.reason,
+                                'Evidence Document Type': log.evidenceType,
+                                'Attached File Name': log.fileName
+                            });
+                        });
+                    }
+                });
+                if (auditRows.length === 0) {
+                    auditRows.push({ 'Note': 'No post-submission appraisal edits have been recorded yet.' });
+                }
+                const wsAudit = XLSX.utils.json_to_sheet(auditRows);
+                wsAudit['!cols'] = [
+                    { wch: 22 }, { wch: 14 }, { wch: 24 }, { wch: 22 },
+                    { wch: 18 }, { wch: 16 }, { wch: 42 }, { wch: 24 }, { wch: 28 }
+                ];
+                XLSX.utils.book_append_sheet(wb, wsAudit, 'Evidence-Backed Audit Log');
+
+                const today = new Date().toISOString().slice(0, 10);
+                XLSX.writeFile(wb, `Pharmaplast_Appraisal_Payroll_${today}.xlsx`);
+                recordHistory('EXPORT', `Exported multi-sheet Excel report (Pharmaplast_Appraisal_Payroll_${today}.xlsx).`);
+                saveData();
+                showToast('Excel workbook (.xlsx) exported successfully with full UTF-8 support!', 'success');
+                if (state.hrActiveTab === 'history') render();
+            } catch (err) {
+                console.error(err);
+                showToast('An error occurred while exporting the Excel file.', 'error');
+            }
+        }
+
+        // ==========================================
+        // 7. HR ACTIONS (EMPLOYEES, MANAGERS, KPIS, FORMULA)
+        // ==========================================
+        function setHrTab(tab) {
+            state.hrActiveTab = tab;
+            render();
+        }
+
+        function changeFormulaType(type) {
+            const labels = {
+                proportional: 'Proportional: Base + (Target Bonus × Score %)',
+                tiered: 'Tiered Matrix (>=90%: 120%, 75-89%: 100%, 60-74%: 75%, <60%: 0%)',
+                direct: 'Direct Multiplier: Base Salary × Score %'
+            };
+            state.data.formulaType = type;
+            recordHistory('PAYROLL', `Changed payroll calculation formula to: ${labels[type] || type}.`);
+            saveData();
+            showToast('Compensation calculation formula updated.', 'success');
+            render();
+        }
+
+        function openEmployeeModal(empId = null) {
+            const emp = empId ? state.data.employees.find(e => e.id === empId) : null;
+            const deptOptions = state.data.departments.map(d =>
+                `<option value="${d.id}" ${emp && emp.deptId === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`
+            ).join('');
+
+            openModal(`
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <h3 class="text-lg font-bold text-slate-800">${emp ? 'Edit Employee & Compensation' : 'Add New Employee'}</h3>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <form onsubmit="saveEmployeeForm(event, '${emp ? emp.id : ''}')" class="mt-4 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Employee Code *</label>
+                            <input id="emp-code" type="text" required value="${emp ? escapeHtml(emp.code) : 'PP-' + Math.floor(500 + Math.random() * 400)}"
+                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Assigned Department *</label>
+                            <select id="emp-dept" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none bg-white">
+                                ${deptOptions}
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Full Name (Arabic or English) *</label>
+                        <input id="emp-name" type="text" dir="auto" required value="${emp ? escapeHtml(emp.name) : ''}" placeholder="e.g. د. أحمد محمود حسن"
+                               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Job Title *</label>
+                        <input id="emp-job" type="text" required value="${emp ? escapeHtml(emp.jobTitle) : ''}" placeholder="e.g. Quality Assurance Specialist"
+                               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/80">
+                        <p class="text-xs font-bold text-amber-800 mb-2.5 flex items-center gap-1.5">
+                            <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                            Confidential HR Compensation Data (Hidden from Department Managers)
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Monthly Base Salary (EGP) *</label>
+                                <input id="emp-salary" type="number" min="1000" step="100" required value="${emp ? emp.baseSalary : 12000}"
+                                       class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-pharma-primary outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Target Performance Bonus (%) *</label>
+                                <input id="emp-bonus" type="number" min="0" max="200" step="1" required value="${emp ? emp.targetBonusPct : 20}"
+                                       class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-pharma-primary outline-none">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white text-sm font-bold shadow">Save Employee</button>
+                    </div>
+                </form>
+            `);
+        }
+
+        function saveEmployeeForm(e, empId) {
+            e.preventDefault();
+            const code = document.getElementById('emp-code').value.trim();
+            const deptId = document.getElementById('emp-dept').value;
+            const name = document.getElementById('emp-name').value.trim();
+            const jobTitle = document.getElementById('emp-job').value.trim();
+            const baseSalary = Number(document.getElementById('emp-salary').value);
+            const targetBonusPct = Number(document.getElementById('emp-bonus').value);
+            const dept = state.data.departments.find(d => d.id === deptId);
+
+            if (empId) {
+                const idx = state.data.employees.findIndex(x => x.id === empId);
+                if (idx !== -1) {
+                    const oldDept = state.data.employees[idx].deptId;
+                    state.data.employees[idx] = { ...state.data.employees[idx], code, deptId, name, jobTitle, baseSalary, targetBonusPct };
+                    if (oldDept !== deptId) {
+                        delete state.data.evaluations[empId];
+                    }
+                }
+                recordHistory('EMPLOYEE', `Updated employee ${name} (${code}) in ${dept ? dept.name : deptId} [Base: ${formatCurrency(baseSalary)}, Target Bonus: ${targetBonusPct}%].`);
+                showToast('Employee profile & compensation updated.', 'success');
+            } else {
+                const newEmp = {
+                    id: 'emp_' + Date.now(),
+                    code, deptId, name, jobTitle, baseSalary, targetBonusPct
+                };
+                state.data.employees.push(newEmp);
+                recordHistory('EMPLOYEE', `Added new employee ${name} (${code}) to ${dept ? dept.name : deptId} [Base: ${formatCurrency(baseSalary)}, Target Bonus: ${targetBonusPct}%].`);
+                showToast('New employee added successfully.', 'success');
+            }
+
+            saveData();
+            closeModal();
+            render();
+        }
+
+        function confirmDeleteEmployee(empId) {
+            const emp = state.data.employees.find(e => e.id === empId);
+            if (!emp) return;
+            openModal(`
+                <div class="text-center space-y-3">
+                    <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+                        <i data-lucide="trash-2" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-800">Remove Employee Record?</h3>
+                    <p class="text-sm text-slate-600">Are you sure you want to delete <strong dir="auto">${escapeHtml(emp.name)}</strong> (${escapeHtml(emp.code)}) and all associated appraisal records?</p>
+                    <div class="flex justify-center gap-3 pt-3">
+                        <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                        <button onclick="deleteEmployee('${emp.id}')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold">Yes, Delete</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        function deleteEmployee(empId) {
+            const emp = state.data.employees.find(e => e.id === empId);
+            state.data.employees = state.data.employees.filter(e => e.id !== empId);
+            delete state.data.evaluations[empId];
+            if (emp) {
+                recordHistory('EMPLOYEE', `Deleted employee ${emp.name} (${emp.code}) and associated appraisal records.`);
+            }
+            saveData();
+            closeModal();
+            showToast('Employee record removed from the system.', 'info');
+            render();
+        }
+
+        function openManagerModal(userId = null) {
+            const mgr = userId ? state.data.users.find(u => u.id === userId) : null;
+            const deptOptions = state.data.departments.map(d =>
+                `<option value="${d.id}" ${mgr && mgr.deptId === d.id ? 'selected' : ''}>${escapeHtml(d.name)} (${escapeHtml(d.code)})</option>`
+            ).join('');
+
+            openModal(`
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 rounded-xl bg-pharma-light text-pharma-primary">
+                            <i data-lucide="user-cog" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">${mgr ? 'Edit Department Manager Account' : 'Create Department Manager Account'}</h3>
+                            <p class="text-xs text-slate-500">Provision corporate email login & assign department scope</p>
+                        </div>
+                    </div>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form onsubmit="saveManagerAccountForm(event, '${mgr ? mgr.id : ''}')" class="mt-4 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Manager Full Name (Arabic / English) *</label>
+                            <input id="mgr-name" type="text" dir="auto" required value="${mgr ? escapeHtml(mgr.name) : ''}" placeholder="e.g. م. طارق عبد الرحمن"
+                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Role / Position Title *</label>
+                            <input id="mgr-title" type="text" required value="${mgr ? escapeHtml(mgr.title) : ''}" placeholder="e.g. Maintenance Manager"
+                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Corporate Login Email *</label>
+                            <input id="mgr-email" type="email" required value="${mgr ? escapeHtml(mgr.email) : ''}" placeholder="e.g. tarek.rahman@pharmaplast-online.com"
+                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-pharma-primary outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">
+                                ${mgr ? 'Reset Initial Password (leave blank to keep)' : 'Initial Login Password *'}
+                            </label>
+                            <input id="mgr-password" type="text" ${mgr ? '' : 'required'} minlength="4"
+                                   placeholder="${mgr ? 'Leave blank unless resetting' : 'Set initial password (min 4 chars)'}"
+                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-pharma-primary outline-none">
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Assigned Department Scope *</label>
+                            <select id="mgr-dept-select" onchange="toggleNewDeptFields(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-pharma-primary outline-none">
+                                ${deptOptions}
+                                <option value="__NEW_DEPT__">+ Create a Brand-New Department...</option>
+                            </select>
+                            <p class="text-[11px] text-slate-500 mt-1">This manager will exclusively view and evaluate employees belonging to this department.</p>
+                        </div>
+
+                        <div id="new-dept-container" class="hidden pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-bold text-pharma-primary mb-1">New Department Name *</label>
+                                <input id="new-dept-name" type="text" placeholder="e.g. Engineering & Maintenance"
+                                       class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-pharma-primary">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-pharma-primary mb-1">Dept Code *</label>
+                                <input id="new-dept-code" type="text" maxlength="6" placeholder="e.g. ENG"
+                                       class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono uppercase bg-white outline-none focus:ring-2 focus:ring-pharma-primary">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white text-sm font-bold shadow">
+                            ${mgr ? 'Save Manager Account' : 'Create Manager Account'}
+                        </button>
+                    </div>
+                </form>
+            `);
+        }
+
+        function toggleNewDeptFields(val) {
+            const box = document.getElementById('new-dept-container');
+            if (!box) return;
+            if (val === '__NEW_DEPT__') {
+                box.classList.remove('hidden');
+            } else {
+                box.classList.add('hidden');
+            }
+        }
+
+        function saveManagerAccountForm(e, userId) {
+            e.preventDefault();
+            const name = document.getElementById('mgr-name').value.trim();
+            const title = document.getElementById('mgr-title').value.trim();
+            const loginEmail = document.getElementById('mgr-email').value.trim().toLowerCase();
+            const password = document.getElementById('mgr-password').value.trim();
+            const deptChoice = document.getElementById('mgr-dept-select').value;
+
+            if (!loginEmail || !loginEmail.includes('@')) {
+                showToast('Please enter a valid corporate email address.', 'warning');
+                return;
+            }
+
+            const duplicate = state.data.users.find(
+                u => (u.email.toLowerCase() === loginEmail || (u.username && u.username.toLowerCase() === loginEmail)) && u.id !== userId
+            );
+            if (duplicate) {
+                showToast(`The email "${loginEmail}" is already assigned to another account.`, 'error');
+                return;
+            }
+
+            let assignedDeptId = deptChoice;
+            if (deptChoice === '__NEW_DEPT__') {
+                const newDeptName = document.getElementById('new-dept-name').value.trim();
+                const newDeptCode = document.getElementById('new-dept-code').value.trim().toUpperCase();
+                if (!newDeptName || !newDeptCode) {
+                    showToast('Please enter both the new department name and code.', 'warning');
+                    return;
+                }
+                assignedDeptId = 'dept_' + Date.now();
+                state.data.departments.push({
+                    id: assignedDeptId,
+                    name: newDeptName,
+                    code: newDeptCode,
+                    kpis: [
+                        { id: 'kpi_' + Date.now() + '_1', title: 'Core Operational Execution & Quality Standards', weight: 40 },
+                        { id: 'kpi_' + Date.now() + '_2', title: 'SOP & ISO Compliance Adherence', weight: 30 },
+                        { id: 'kpi_' + Date.now() + '_3', title: 'Teamwork, Punctuality & Continuous Improvement', weight: 30 }
+                    ]
+                });
+                recordHistory('KPI', `Created new department "${newDeptName}" (${newDeptCode}) with baseline KPI template.`);
+            }
+
+            if (userId) {
+                const idx = state.data.users.findIndex(u => u.id === userId);
+                if (idx !== -1) {
+                    state.data.users[idx].name = name;
+                    state.data.users[idx].title = title;
+                    state.data.users[idx].email = loginEmail;
+                    state.data.users[idx].username = loginEmail;
+                    state.data.users[idx].deptId = assignedDeptId;
+                    if (password) {
+                        state.data.users[idx].password = password;
+                        state.data.users[idx].passwordChangedBySelf = false;
+                    }
+                }
+                const assignedDept = state.data.departments.find(d => d.id === assignedDeptId);
+                recordHistory('ACCESS', `Updated manager account ${name} (${loginEmail}) for ${assignedDept ? assignedDept.name : assignedDeptId}${password ? ' and reset initial password' : ''}.`);
+                showToast(`Manager account for ${name} updated successfully.`, 'success');
+            } else {
+                if (!password || password.length < 4) {
+                    showToast('Please provide an initial password of at least 4 characters.', 'warning');
+                    return;
+                }
+                const todayStr = new Date().toISOString().slice(0, 10);
+                state.data.users.push({
+                    id: 'u_' + Date.now(),
+                    email: loginEmail,
+                    username: loginEmail,
+                    password,
+                    role: 'MANAGER',
+                    name,
+                    title,
+                    deptId: assignedDeptId,
+                    isActive: true,
+                    passwordChangedBySelf: false,
+                    createdAt: todayStr
+                });
+                const assignedDept = state.data.departments.find(d => d.id === assignedDeptId);
+                recordHistory('ACCESS', `Created manager portal account ${loginEmail} for ${name} (${assignedDept ? assignedDept.name : assignedDeptId}).`);
+                showToast(`Manager account "${loginEmail}" created! Ready for login.`, 'success');
+            }
+
+            saveData();
+            closeModal();
+            render();
+        }
+
+        function toggleManagerStatus(userId) {
+            const idx = state.data.users.findIndex(u => u.id === userId);
+            if (idx === -1) return;
+            state.data.users[idx].isActive = !state.data.users[idx].isActive;
+            const acct = state.data.users[idx];
+            recordHistory('ACCESS', `${acct.isActive ? 'Activated' : 'Deactivated'} manager account ${acct.email} (${acct.name}).`);
+            saveData();
+            showToast(
+                acct.isActive
+                    ? `Account "${acct.email}" activated.`
+                    : `Account "${acct.email}" deactivated.`,
+                acct.isActive ? 'success' : 'warning'
+            );
+            render();
+        }
+
+        function confirmDeleteManager(userId) {
+            const mgr = state.data.users.find(u => u.id === userId);
+            if (!mgr) return;
+            openModal(`
+                <div class="text-center space-y-3">
+                    <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+                        <i data-lucide="user-x" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-800">Delete Department Manager Account?</h3>
+                    <p class="text-sm text-slate-600">
+                        Are you sure you want to remove <strong dir="auto">${escapeHtml(mgr.name)}</strong> (<span class="font-mono">${escapeHtml(mgr.email)}</span>)?
+                        Department employees and existing evaluations will remain intact.
+                    </p>
+                    <div class="flex justify-center gap-3 pt-3">
+                        <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                        <button onclick="deleteManagerAccount('${mgr.id}')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold">Yes, Remove Account</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        function deleteManagerAccount(userId) {
+            const mgr = state.data.users.find(u => u.id === userId);
+            state.data.users = state.data.users.filter(u => u.id !== userId);
+            if (mgr) {
+                recordHistory('ACCESS', `Deleted manager portal account ${mgr.email} (${mgr.name}).`);
+            }
+            saveData();
+            closeModal();
+            showToast('Department manager account deleted.', 'info');
+            render();
+        }
+
+        function updateKpiWeight(deptId, kpiId, newWeight) {
+            const dept = state.data.departments.find(d => d.id === deptId);
+            if (!dept) return;
+            const kpi = dept.kpis.find(k => k.id === kpiId);
+            if (kpi) {
+                const prevW = kpi.weight;
+                kpi.weight = Math.max(0, Math.min(100, Number(newWeight) || 0));
+                recordHistory('KPI', `Updated weight for "${kpi.title}" in ${dept.code} from ${prevW}% to ${kpi.weight}%.`);
+                saveData();
+                render();
+            }
+        }
+
+        function updateKpiTitle(deptId, kpiId, newTitle) {
+            const dept = state.data.departments.find(d => d.id === deptId);
+            if (!dept) return;
+            const kpi = dept.kpis.find(k => k.id === kpiId);
+            if (kpi && newTitle.trim() && kpi.title !== newTitle.trim()) {
+                kpi.title = newTitle.trim();
+                recordHistory('KPI', `Renamed KPI criterion in ${dept.code} to "${kpi.title}".`);
+                saveData();
+                showToast('KPI criterion description updated.', 'success');
+            }
+        }
+
+        function addKpiToDept(deptId) {
+            const input = document.getElementById(`new-kpi-title-${deptId}`);
+            const weightInput = document.getElementById(`new-kpi-weight-${deptId}`);
+            const title = input.value.trim();
+            const weight = Number(weightInput.value) || 10;
+
+            if (!title) {
+                showToast('Please enter a KPI criterion title first.', 'warning');
+                return;
+            }
+            const dept = state.data.departments.find(d => d.id === deptId);
+            if (dept) {
+                dept.kpis.push({
+                    id: 'kpi_' + Date.now(),
+                    title,
+                    weight
+                });
+                recordHistory('KPI', `Added KPI "${title}" (${weight}%) to ${dept.name}.`);
+                saveData();
+                showToast('New KPI criterion added to department.', 'success');
+                render();
+            }
+        }
+
+        function deleteKpiFromDept(deptId, kpiId) {
+            const dept = state.data.departments.find(d => d.id === deptId);
+            if (!dept) return;
+            if (dept.kpis.length <= 1) {
+                showToast('A department must retain at least one KPI criterion.', 'warning');
+                return;
+            }
+            const target = dept.kpis.find(k => k.id === kpiId);
+            dept.kpis = dept.kpis.filter(k => k.id !== kpiId);
+            if (target) {
+                recordHistory('KPI', `Removed KPI "${target.title}" from ${dept.name}.`);
+            }
+            saveData();
+            showToast('KPI criterion removed.', 'info');
+            render();
+        }
+
+        function confirmResetSystem() {
+            openModal(`
+                <div class="text-center space-y-3">
+                    <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+                        <i data-lucide="rotate-ccw" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-800">Reset System to Factory Defaults?</h3>
+                    <p class="text-sm text-slate-600">This will restore all baseline employees, manager credentials, KPI weights, and sample evaluations to their initial state.</p>
+                    <div class="flex justify-center gap-3 pt-3">
+                        <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                        <button onclick="resetToDefaultData()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">Reset Now</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        // ==========================================
+        // 8. MANAGER APPRAISAL & MANDATORY PROOF WORKFLOW
+        // ==========================================
+        function getDraftForEmployee(empId) {
+            if (state.managerDraftRatings[empId]) {
+                return state.managerDraftRatings[empId];
+            }
+            const existing = state.data.evaluations[empId];
+            state.managerDraftRatings[empId] = existing ? { ...existing.ratings } : {};
+            return state.managerDraftRatings[empId];
+        }
+
+        function setManagerRating(empId, kpiId, rate) {
+            const draft = getDraftForEmployee(empId);
+            draft[kpiId] = rate;
+            render();
+        }
+
+        function handleManagerSaveEvaluation(empId) {
+            const emp = state.data.employees.find(e => e.id === empId);
+            const dept = state.data.departments.find(d => d.id === emp.deptId);
+            const draft = getDraftForEmployee(empId);
+
+            const missingKpis = dept.kpis.filter(k => !draft[k.id] || draft[k.id] < 1 || draft[k.id] > 5);
+            if (missingKpis.length > 0) {
+                showToast(`Please select a rating (1 to 5) for all ${dept.kpis.length} KPI criteria before saving.`, 'warning');
+                return;
+            }
+
+            const existingEval = state.data.evaluations[empId];
+            const nowStr = new Date().toLocaleString('en-US', {
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit'
+            });
+
+            if (!existingEval) {
+                state.data.evaluations[empId] = {
+                    empId,
+                    ratings: { ...draft },
+                    evaluatedBy: state.currentUser.name,
+                    updatedAt: nowStr,
+                    auditLogs: []
+                };
+                const newMetrics = calculateEmployeeMetrics(emp);
+                recordHistory('APPRAISAL', `Submitted initial evaluation for ${emp.name} (${emp.code}) in ${dept ? dept.code : ''} — Weighted Score: ${newMetrics.percentage}%.`);
+                saveData();
+                showToast(`Evaluation for ${emp.name} submitted and synced to HR Admin.`, 'success');
+                render();
+            } else {
+                const hasChanges = dept.kpis.some(k => Number(existingEval.ratings[k.id]) !== Number(draft[k.id]));
+                if (!hasChanges) {
+                    showToast('No changes detected in the current ratings.', 'info');
+                    return;
+                }
+                openEvidenceRequiredModal(emp, dept, existingEval, draft);
+            }
+        }
+
+        function openEvidenceRequiredModal(emp, dept, existingEval, draft) {
+            const changesSummary = dept.kpis
+                .filter(k => Number(existingEval.ratings[k.id]) !== Number(draft[k.id]))
+                .map(k => `
+                    <li class="flex items-center justify-between text-xs py-1.5 border-b border-amber-200/60 last:border-none gap-2">
+                        <span class="font-medium text-slate-700">${escapeHtml(k.title)}</span>
+                        <span class="font-bold shrink-0">
+                            <span class="text-rose-600 line-through">${existingEval.ratings[k.id]}/5</span>
+                            <span class="mx-1 text-slate-400">→</span>
+                            <span class="text-emerald-700">${draft[k.id]}/5</span>
+                        </span>
+                    </li>
+                `).join('');
+
+            openModal(`
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 rounded-xl bg-amber-100 text-amber-700">
+                            <i data-lucide="file-check-2" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Supporting Evidence Required to Modify Appraisal</h3>
+                            <p class="text-xs text-slate-500">Corporate Governance Policy — Pharmaplast HR Audit</p>
+                        </div>
+                    </div>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="mt-4 space-y-4">
+                    <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+                        <p class="text-xs font-bold text-amber-900 mb-1.5">
+                            Requested Rating Modifications for <span dir="auto">${escapeHtml(emp.name)}</span> (${escapeHtml(emp.code)}):
+                        </p>
+                        <ul class="space-y-0.5">${changesSummary}</ul>
+                    </div>
+
+                    <form onsubmit="submitEvaluationWithEvidence(event, '${emp.id}')" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Evidence Document Type *</label>
+                            <select id="evidence-type" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-pharma-primary outline-none">
+                                <option value="">-- Select Official Proof Category --</option>
+                                <option value="Batch Production / QC Lab Log">Batch Production / QC Lab Log</option>
+                                <option value="CAPA / Deviation Closure Report">CAPA / Deviation Closure Report</option>
+                                <option value="Attendance & Shift Discipline Record">Attendance & Shift Discipline Record</option>
+                                <option value="Approved Manager / Client Commendation">Approved Manager / Client Commendation</option>
+                                <option value="Training & GMP Certification Proof">Training & GMP Certification Proof</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Detailed Justification Reason (Min. 15 characters) *</label>
+                            <textarea id="evidence-reason" rows="3" required minlength="15"
+                                      placeholder="Explain the objective factual basis for revising this employee's appraisal score..."
+                                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary outline-none"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Attach Supporting Proof File (PDF, Image, Word, Excel) *</label>
+                            <input id="evidence-file" type="file" required accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx"
+                                   class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-pharma-light file:text-pharma-primary hover:file:bg-sky-100 border border-slate-300 rounded-xl p-1.5 cursor-pointer">
+                            <p class="text-[11px] text-slate-400 mt-1">This attachment and timestamp will be permanently logged for HR Admin audit review.</p>
+                        </div>
+
+                        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+                            <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow flex items-center gap-1.5">
+                                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                Submit Proof & Save Edit
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `);
+        }
+
+        function submitEvaluationWithEvidence(e, empId) {
+            e.preventDefault();
+            const evidenceType = document.getElementById('evidence-type').value;
+            const reason = document.getElementById('evidence-reason').value.trim();
+            const fileInput = document.getElementById('evidence-file');
+
+            if (!evidenceType) {
+                showToast('Please select an evidence document type.', 'warning');
+                return;
+            }
+            if (reason.length < 15) {
+                showToast('Please write a clear justification of at least 15 characters.', 'warning');
+                return;
+            }
+            if (!fileInput.files || fileInput.files.length === 0) {
+                showToast('Attaching a supporting proof file is mandatory to modify a submitted evaluation.', 'error');
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const emp = state.data.employees.find(x => x.id === empId);
+            const oldScorePct = calculateEmployeeMetrics(emp).percentage;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const dataUrl = file.size <= 1024 * 1024 ? evt.target.result : null;
+                const nowStr = new Date().toLocaleString('en-US', {
+                    year: 'numeric', month: '2-digit', day: '2-digit',
+                    hour: '2-digit', minute: '2-digit'
+                });
+
+                const evalObj = state.data.evaluations[empId];
+                evalObj.ratings = { ...state.managerDraftRatings[empId] };
+                evalObj.evaluatedBy = state.currentUser.name;
+                evalObj.updatedAt = nowStr;
+
+                const newMetrics = calculateEmployeeMetrics(emp);
+
+                evalObj.auditLogs.push({
+                    id: 'log_' + Date.now(),
+                    timestamp: nowStr,
+                    editorName: state.currentUser.name,
+                    reason,
+                    evidenceType,
+                    fileName: file.name,
+                    filePreview: dataUrl,
+                    oldScorePct,
+                    newScorePct: newMetrics.percentage
+                });
+
+                recordHistory('AUDIT_EDIT', `Modified submitted appraisal for ${emp.name} (${emp.code}) from ${oldScorePct}% to ${newMetrics.percentage}% with proof [${evidenceType}: ${file.name}].`);
+                saveData();
+                closeModal();
+                showToast(`Evaluation updated for ${emp.name} and logged with proof for HR review.`, 'success');
+                render();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function viewEvidenceModal(empId, logId) {
+            const emp = state.data.employees.find(e => e.id === empId);
+            const ev = state.data.evaluations[empId];
+            if (!ev) return;
+            const log = ev.auditLogs.find(l => l.id === logId);
+            if (!log) return;
+
+            const isImage = log.filePreview && log.filePreview.startsWith('data:image/');
+            const isPdf = log.filePreview && log.filePreview.startsWith('data:application/pdf');
+
+            openModal(`
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800">Audit Evidence & Modification Details</h3>
+                        <p class="text-xs text-slate-500">Employee: <span dir="auto" class="font-bold text-slate-700">${escapeHtml(emp.name)}</span> (${escapeHtml(emp.code)})</p>
+                    </div>
+                    <button onclick="closeModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="mt-4 space-y-3 text-sm">
+                    <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                        <div>
+                            <span class="text-xs text-slate-500 block">Modified By</span>
+                            <span class="font-bold text-slate-800" dir="auto">${escapeHtml(log.editorName)}</span>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-500 block">Timestamp</span>
+                            <span class="font-semibold text-slate-800">${escapeHtml(log.timestamp)}</span>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-500 block">Score Revision</span>
+                            <span class="font-bold text-rose-600">${log.oldScorePct}%</span>
+                            <span class="mx-1 text-slate-400">→</span>
+                            <span class="font-bold text-emerald-700">${log.newScorePct}%</span>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-500 block">Evidence Category</span>
+                            <span class="font-semibold text-pharma-primary">${escapeHtml(log.evidenceType)}</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="text-xs font-bold text-slate-600 block mb-1">Manager's Written Justification:</span>
+                        <p class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-slate-800 text-xs leading-relaxed" dir="auto">${escapeHtml(log.reason)}</p>
+                    </div>
+
+                    <div>
+                        <span class="text-xs font-bold text-slate-600 block mb-1">Attached Document (${escapeHtml(log.fileName)}):</span>
+                        ${isImage ? `
+                            <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-100 flex justify-center p-2">
+                                <img src="${log.filePreview}" alt="Supporting Evidence" class="max-h-64 rounded-lg object-contain">
+                            </div>
+                        ` : isPdf ? `
+                            <iframe src="${log.filePreview}" class="w-full h-64 rounded-xl border border-slate-200"></iframe>
+                        ` : `
+                            <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                                <div class="flex items-center gap-2.5">
+                                    <i data-lucide="file-text" class="w-6 h-6 text-pharma-primary"></i>
+                                    <div>
+                                        <p class="font-bold text-slate-800 text-xs">${escapeHtml(log.fileName)}</p>
+                                        <p class="text-[11px] text-slate-500">Verified & Archived in Pharmaplast Audit Trail</p>
+                                    </div>
+                                </div>
+                                ${log.filePreview ? `<a href="${log.filePreview}" download="${escapeHtml(log.fileName)}" class="px-3 py-1.5 rounded-lg bg-pharma-primary text-white text-xs font-bold">Download</a>` : ''}
+                            </div>
+                        `}
+                    </div>
+                </div>
+
+                <div class="flex justify-end pt-4 mt-4 border-t border-slate-100">
+                    <button onclick="closeModal()" class="px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-bold">Close</button>
+                </div>
+            `);
+        }
+
+        // ==========================================
+        // 9. VIEW RENDERERS (LOGIN, HR PORTAL, MANAGER PORTAL)
+        // ==========================================
+        function renderLoginView() {
+            return `
+                <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-pharma-dark to-slate-900">
+                    <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden fade-in">
+                        <div class="bg-gradient-to-r from-pharma-primary to-pharma-teal p-7 text-white text-center">
+                            <div class="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center mx-auto mb-3 shadow-lg">
+                                <i data-lucide="activity" class="w-8 h-8 text-white"></i>
+                            </div>
+                            <h1 class="text-xl font-extrabold tracking-tight">PHARMAPLAST S.A.E.</h1>
+                            <p class="text-xs text-sky-100 font-medium mt-1">Performance Appraisal & Compensation Portal</p>
+                        </div>
+
+                        <form onsubmit="handleLogin(event)" class="p-7 space-y-5">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Corporate Email</label>
+                                <div class="relative">
+                                    <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5"></i>
+                                    <input id="login-email" type="email" required autocomplete="username"
+                                           placeholder="name@pharmaplast-online.com"
+                                           class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary focus:border-pharma-primary outline-none transition">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
+                                <div class="relative">
+                                    <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5"></i>
+                                    <input id="login-password" type="password" required autocomplete="current-password"
+                                           placeholder="Enter your password"
+                                           class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-pharma-primary focus:border-pharma-primary outline-none transition">
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full py-3 px-4 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white font-bold text-sm shadow-lg shadow-pharma-primary/25 transition flex items-center justify-center gap-2">
+                                <i data-lucide="log-in" class="w-4 h-4"></i>
+                                <span>Sign In</span>
+                            </button>
+
+                            <div class="pt-3 border-t border-slate-100 text-center">
+                                <p class="text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
+                                    <i data-lucide="shield-check" class="w-3.5 h-3.5 text-pharma-teal"></i>
+                                    <span>Role-Based Access Control • Confidential HR & Department Portals</span>
+                                </p>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderTopNavbar(subtitleBadge) {
+            const u = state.currentUser;
+            return `
+                <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-pharma-primary to-pharma-teal text-white flex items-center justify-center shadow-sm shrink-0">
+                                <i data-lucide="activity" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight">PHARMAPLAST S.A.E.</span>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${u.role === 'HR' ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}">
+                                        ${subtitleBadge}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-500">
+                                    Logged in as <strong class="text-slate-700" dir="auto">${escapeHtml(u.name)}</strong>
+                                    <span class="hidden sm:inline text-slate-400">(${escapeHtml(u.email)})</span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <button onclick="openShareLinkModal()" class="px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold inline-flex items-center gap-1.5 transition">
+                                <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                                <span>Share Link</span>
+                            </button>
+                            <button onclick="openSelfChangePasswordModal()" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition">
+                                <i data-lucide="key-round" class="w-3.5 h-3.5 text-pharma-primary"></i>
+                                <span>Change Password</span>
+                            </button>
+                            <button onclick="logout()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 transition">
+                                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                                <span>Sign Out</span>
+                            </button>
+                        </div>
+                    </div>
+                </header>
+            `;
+        }
+
+        function renderHrView() {
+            const totalEmployees = state.data.employees.length;
+            const evaluatedCount = state.data.employees.filter(e => Boolean(state.data.evaluations[e.id])).length;
+            const totalManagers = state.data.users.filter(u => u.role === 'MANAGER').length;
+
+            let totalBasePayroll = 0;
+            let totalFinalPayroll = 0;
+            let totalScorePctSum = 0;
+
+            state.data.employees.forEach(emp => {
+                const m = calculateEmployeeMetrics(emp);
+                totalBasePayroll += m.baseSalary;
+                totalFinalPayroll += m.finalSalary;
+                if (m.evaluated) totalScorePctSum += m.percentage;
+            });
+
+            const avgScore = evaluatedCount > 0 ? (totalScorePctSum / evaluatedCount).toFixed(1) : '0.0';
+            const totalEvidenceEdits = Object.values(state.data.evaluations).reduce(
+                (acc, ev) => acc + (ev.auditLogs ? ev.auditLogs.length : 0), 0
+            );
+
+            return `
+                ${renderTopNavbar('HR Master Administrator')}
+
+                <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+                    <!-- Top Action Banner -->
+                    <div class="bg-gradient-to-r from-pharma-dark via-pharma-primary to-pharma-teal rounded-2xl p-5 sm:p-6 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">HR Performance & Compensation Command Center</h1>
+                            <p class="text-xs sm:text-sm text-sky-100 mt-1">
+                                Full administrative visibility over departmental KPIs, weighted appraisal percentages, confidential payroll calculations, and audit trails.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                            <input id="hr-headcount-file-input" type="file" accept=".xlsx,.xls,.csv" onchange="handleHeadcountFileSelected(event)" class="hidden">
+                            <button onclick="triggerHeadcountUpload()" class="px-4 py-2.5 rounded-xl bg-white text-pharma-primary hover:bg-sky-50 font-bold text-xs sm:text-sm shadow-md inline-flex items-center gap-2 transition">
+                                <i data-lucide="upload" class="w-4 h-4"></i>
+                                <span>Import Headcount (.xlsx)</span>
+                            </button>
+                            <button onclick="exportToExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-md inline-flex items-center gap-2 transition">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                <span>Export Excel (.xlsx)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- KPI Summary Cards -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-500 uppercase">Appraisal Completion</span>
+                                <span class="p-2 rounded-xl bg-sky-50 text-pharma-primary"><i data-lucide="clipboard-check" class="w-4 h-4"></i></span>
+                            </div>
+                            <p class="text-2xl font-extrabold text-slate-900 mt-2">${evaluatedCount} <span class="text-sm font-semibold text-slate-400">/ ${totalEmployees}</span></p>
+                            <p class="text-xs text-slate-500 mt-1">Avg Weighted Score: <strong class="text-pharma-primary">${avgScore}%</strong></p>
+                        </div>
+
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-500 uppercase">Monthly Base Payroll</span>
+                                <span class="p-2 rounded-xl bg-slate-100 text-slate-700"><i data-lucide="wallet" class="w-4 h-4"></i></span>
+                            </div>
+                            <p class="text-2xl font-extrabold text-slate-900 mt-2">${formatCurrency(totalBasePayroll)}</p>
+                            <p class="text-xs text-slate-500 mt-1">Confidential HR Baseline</p>
+                        </div>
+
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-500 uppercase">Final Payable Payroll</span>
+                                <span class="p-2 rounded-xl bg-emerald-50 text-emerald-700"><i data-lucide="banknote" class="w-4 h-4"></i></span>
+                            </div>
+                            <p class="text-2xl font-extrabold text-emerald-700 mt-2">${formatCurrency(totalFinalPayroll)}</p>
+                            <p class="text-xs text-slate-500 mt-1">Earned Incentives: <strong>+${formatCurrency(totalFinalPayroll - totalBasePayroll)}</strong></p>
+                        </div>
+
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-500 uppercase">Evidence-Backed Edits</span>
+                                <span class="p-2 rounded-xl bg-amber-50 text-amber-700"><i data-lucide="shield-alert" class="w-4 h-4"></i></span>
+                            </div>
+                            <p class="text-2xl font-extrabold text-slate-900 mt-2">${totalEvidenceEdits}</p>
+                            <p class="text-xs text-slate-500 mt-1">Active Dept Managers: <strong>${totalManagers}</strong></p>
+                        </div>
+                    </div>
+
+                    <!-- Navigation Tabs -->
+                    <div class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap gap-1.5">
+                        <button onclick="setHrTab('results')" class="flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${state.hrActiveTab === 'results' ? 'bg-pharma-primary text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+                            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                            <span>Appraisal & Payroll</span>
+                        </button>
+                        <button onclick="setHrTab('employees')" class="flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${state.hrActiveTab === 'employees' ? 'bg-pharma-primary text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+                            <i data-lucide="users-round" class="w-4 h-4"></i>
+                            <span>Employees & Salaries</span>
+                        </button>
+                        <button onclick="setHrTab('managers')" class="flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${state.hrActiveTab === 'managers' ? 'bg-pharma-primary text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+                            <i data-lucide="user-cog" class="w-4 h-4"></i>
+                            <span>Managers (${totalManagers})</span>
+                        </button>
+                        <button onclick="setHrTab('kpis')" class="flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${state.hrActiveTab === 'kpis' ? 'bg-pharma-primary text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+                            <i data-lucide="sliders" class="w-4 h-4"></i>
+                            <span>KPI Weights</span>
+                        </button>
+                        <button onclick="setHrTab('audit')" class="flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${state.hrActiveTab === 'audit' ? 'bg-pharma-primary text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+                            <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                            <span>Evidence (${totalEvidenceEdits})</span>
+                        </button>
+                        <button onclick="setHrTab('history')" class="flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${state.hrActiveTab === 'history' ? 'bg-pharma-primary text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+                            <i data-lucide="history" class="w-4 h-4"></i>
+                            <span>History (${(state.data.systemHistory || []).length})</span>
+                        </button>
+                        <button onclick="setHrTab('database')" class="flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${state.hrActiveTab === 'database' ? 'bg-pharma-primary text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+                            <i data-lucide="database" class="w-4 h-4"></i>
+                            <span>Database</span>
+                        </button>
+                    </div>
+
+                    <!-- Active Tab Content -->
+                    <div class="fade-in">
+                        ${state.hrActiveTab === 'results' ? renderHrResultsTab() : ''}
+                        ${state.hrActiveTab === 'employees' ? renderHrEmployeesTab() : ''}
+                        ${state.hrActiveTab === 'managers' ? renderHrManagersTab() : ''}
+                        ${state.hrActiveTab === 'kpis' ? renderHrKpisTab() : ''}
+                        ${state.hrActiveTab === 'audit' ? renderHrAuditTab() : ''}
+                        ${state.hrActiveTab === 'history' ? renderHrHistoryTab() : ''}
+                        ${state.hrActiveTab === 'database' ? renderHrDatabaseTab() : ''}
+                    </div>
+                </main>
+            `;
+        }
+
+        function renderHrResultsTab() {
+            const deptOptions = state.data.departments.map(d =>
+                `<option value="${d.id}" ${state.hrDeptFilter === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`
+            ).join('');
+
+            const filteredEmps = state.data.employees.filter(emp => {
+                const matchesDept = state.hrDeptFilter === 'ALL' || emp.deptId === state.hrDeptFilter;
+                const q = state.hrSearch.toLowerCase();
+                const matchesSearch = !q || emp.name.toLowerCase().includes(q) || emp.code.toLowerCase().includes(q) || emp.jobTitle.toLowerCase().includes(q);
+                return matchesDept && matchesSearch;
+            });
+
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                    <!-- Controls & Formula Selector -->
+                    <div class="p-5 border-b border-slate-100 space-y-4">
+                        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div>
+                                <h2 class="text-lg font-extrabold text-slate-800">Weighted Appraisal Scores & Confidential Payroll</h2>
+                                <p class="text-xs text-slate-500">Live calculation combining Department Manager ratings (1-5), HR KPI weights, and compensation rules</p>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <label class="text-xs font-bold text-slate-700 whitespace-nowrap">Payroll Formula:</label>
+                                <select onchange="changeFormulaType(this.value)" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white text-pharma-primary outline-none focus:ring-2 focus:ring-pharma-primary">
+                                    <option value="proportional" ${state.data.formulaType === 'proportional' ? 'selected' : ''}>Proportional: Base + (Target Bonus × Score %)</option>
+                                    <option value="tiered" ${state.data.formulaType === 'tiered' ? 'selected' : ''}>Tiered Matrix (&ge;90%: 120%, 75-89%: 100%, 60-74%: 75%, &lt;60%: 0%)</option>
+                                    <option value="direct" ${state.data.formulaType === 'direct' ? 'selected' : ''}>Direct Multiplier: Base Salary × Score %</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <div class="relative flex-1">
+                                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3"></i>
+                                <input type="text" value="${escapeHtml(state.hrSearch)}" oninput="state.hrSearch = this.value; render();"
+                                       placeholder="Search by employee Arabic/English name, code, or job title..."
+                                       class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-pharma-primary">
+                            </div>
+                            <select onchange="state.hrDeptFilter = this.value; render();" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold bg-white outline-none focus:ring-2 focus:ring-pharma-primary">
+                                <option value="ALL" ${state.hrDeptFilter === 'ALL' ? 'selected' : ''}>All Departments (${state.data.employees.length})</option>
+                                ${deptOptions}
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Results Table -->
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                                    <th class="py-3.5 px-4">Employee</th>
+                                    <th class="py-3.5 px-4">Department</th>
+                                    <th class="py-3.5 px-4">Weighted Score</th>
+                                    <th class="py-3.5 px-4">Base Salary</th>
+                                    <th class="py-3.5 px-4">Target Bonus</th>
+                                    <th class="py-3.5 px-4">Earned Bonus</th>
+                                    <th class="py-3.5 px-4">Final Salary</th>
+                                    <th class="py-3.5 px-4">Audit</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-sm">
+                                ${filteredEmps.map(emp => {
+                                    const dept = state.data.departments.find(d => d.id === emp.deptId);
+                                    const m = calculateEmployeeMetrics(emp);
+                                    const ev = state.data.evaluations[emp.id];
+                                    const logsCount = ev && ev.auditLogs ? ev.auditLogs.length : 0;
+
+                                    let scoreBadge = 'bg-slate-100 text-slate-500';
+                                    if (m.evaluated) {
+                                        if (m.percentage >= 85) scoreBadge = 'bg-emerald-100 text-emerald-800';
+                                        else if (m.percentage >= 70) scoreBadge = 'bg-sky-100 text-sky-800';
+                                        else if (m.percentage >= 60) scoreBadge = 'bg-amber-100 text-amber-800';
+                                        else scoreBadge = 'bg-rose-100 text-rose-800';
+                                    }
+
+                                    return `
+                                        <tr class="hover:bg-slate-50/80 transition">
+                                            <td class="py-3.5 px-4">
+                                                <div class="font-bold text-slate-900" dir="auto">${escapeHtml(emp.name)}</div>
+                                                <div class="text-xs text-slate-500">${escapeHtml(emp.code)} • ${escapeHtml(emp.jobTitle)}</div>
+                                            </td>
+                                            <td class="py-3.5 px-4">
+                                                <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">${dept ? escapeHtml(dept.code) : '—'}</span>
+                                                <div class="text-[11px] text-slate-500 mt-0.5">${dept ? escapeHtml(dept.name) : ''}</div>
+                                            </td>
+                                            <td class="py-3.5 px-4">
+                                                ${m.evaluated ? `
+                                                    <div class="flex items-center gap-2">
+                                                        <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${scoreBadge}">${m.percentage}%</span>
+                                                        <span class="text-xs font-semibold text-slate-600">${m.tierLabel}</span>
+                                                    </div>
+                                                    <div class="text-[11px] text-slate-400 mt-0.5" dir="auto">By: ${escapeHtml(ev.evaluatedBy)}</div>
+                                                ` : `
+                                                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">Pending Manager Rating</span>
+                                                `}
+                                            </td>
+                                            <td class="py-3.5 px-4 font-semibold text-slate-700">${formatCurrency(m.baseSalary)}</td>
+                                            <td class="py-3.5 px-4 text-xs text-slate-600">
+                                                <span class="font-bold">${emp.targetBonusPct}%</span>
+                                                <span class="block text-slate-400">(${formatCurrency(m.targetBonusAmount)})</span>
+                                            </td>
+                                            <td class="py-3.5 px-4 font-bold ${m.earnedBonus >= 0 ? 'text-emerald-700' : 'text-rose-600'}">
+                                                ${m.evaluated ? (m.earnedBonus >= 0 ? '+' : '') + formatCurrency(m.earnedBonus) : '—'}
+                                            </td>
+                                            <td class="py-3.5 px-4 font-extrabold text-pharma-dark text-base">
+                                                ${formatCurrency(m.finalSalary)}
+                                            </td>
+                                            <td class="py-3.5 px-4">
+                                                ${logsCount > 0 ? `
+                                                    <button onclick="setHrTab('audit')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold inline-flex items-center gap-1">
+                                                        <i data-lucide="file-check" class="w-3.5 h-3.5"></i>
+                                                        <span>${logsCount} Proof</span>
+                                                    </button>
+                                                ` : `<span class="text-xs text-slate-400">—</span>`}
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderHrEmployeesTab() {
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-extrabold text-slate-800">Employees & Confidential Compensation Setup</h2>
+                            <p class="text-xs text-slate-500">Upload an Excel headcount sheet or manage employees manually (auto-syncs to each department manager's portal)</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button onclick="downloadHeadcountTemplate()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs inline-flex items-center gap-1.5 transition">
+                                <i data-lucide="download" class="w-4 h-4 text-slate-600"></i>
+                                <span>Download Template</span>
+                            </button>
+                            <button onclick="triggerHeadcountUpload()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow inline-flex items-center gap-1.5 transition">
+                                <i data-lucide="file-up" class="w-4 h-4"></i>
+                                <span>Upload Headcount Excel</span>
+                            </button>
+                            <button onclick="openEmployeeModal()" class="px-4 py-2.5 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white font-bold text-xs shadow inline-flex items-center gap-1.5 transition">
+                                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                                <span>Add Employee</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                                    <th class="py-3.5 px-4">Code</th>
+                                    <th class="py-3.5 px-4">Employee Name</th>
+                                    <th class="py-3.5 px-4">Job Title</th>
+                                    <th class="py-3.5 px-4">Department</th>
+                                    <th class="py-3.5 px-4">Base Salary (Confidential)</th>
+                                    <th class="py-3.5 px-4">Target Bonus %</th>
+                                    <th class="py-3.5 px-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-sm">
+                                ${state.data.employees.map(emp => {
+                                    const dept = state.data.departments.find(d => d.id === emp.deptId);
+                                    return `
+                                        <tr class="hover:bg-slate-50/70">
+                                            <td class="py-3.5 px-4 font-mono text-xs font-bold text-slate-600">${escapeHtml(emp.code)}</td>
+                                            <td class="py-3.5 px-4 font-bold text-slate-900" dir="auto">${escapeHtml(emp.name)}</td>
+                                            <td class="py-3.5 px-4 text-slate-600">${escapeHtml(emp.jobTitle)}</td>
+                                            <td class="py-3.5 px-4">
+                                                <span class="px-2.5 py-1 rounded-lg bg-pharma-light text-pharma-primary text-xs font-bold">${dept ? escapeHtml(dept.name) : 'Unassigned'}</span>
+                                            </td>
+                                            <td class="py-3.5 px-4 font-bold text-slate-800">${formatCurrency(emp.baseSalary)}</td>
+                                            <td class="py-3.5 px-4 font-semibold text-teal-700">${emp.targetBonusPct}%</td>
+                                            <td class="py-3.5 px-4 text-right space-x-1.5">
+                                                <button onclick="openEmployeeModal('${emp.id}')" class="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-pharma-primary transition" title="Edit Employee">
+                                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                                </button>
+                                                <button onclick="confirmDeleteEmployee('${emp.id}')" class="p-2 rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition" title="Delete Employee">
+                                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderHrManagersTab() {
+            const managers = state.data.users.filter(u => u.role === 'MANAGER');
+
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-extrabold text-slate-800">Department Managers & Access Provisioning</h2>
+                            <p class="text-xs text-slate-500">Create corporate email credentials for department managers; managers can later update their own passwords inside their portal</p>
+                        </div>
+                        <button onclick="openManagerModal()" class="px-4 py-2.5 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white font-bold text-xs sm:text-sm shadow inline-flex items-center gap-2">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i>
+                            <span>Create Manager Account</span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                                    <th class="py-3.5 px-4">Manager Name & Title</th>
+                                    <th class="py-3.5 px-4">Corporate Email</th>
+                                    <th class="py-3.5 px-4">Assigned Department</th>
+                                    <th class="py-3.5 px-4">Password Status</th>
+                                    <th class="py-3.5 px-4">Account Status</th>
+                                    <th class="py-3.5 px-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-sm">
+                                ${managers.length === 0 ? `
+                                    <tr><td colspan="6" class="py-8 text-center text-slate-500">No department manager accounts created yet. Click "Create Manager Account" to begin.</td></tr>
+                                ` : managers.map(mgr => {
+                                    const dept = state.data.departments.find(d => d.id === mgr.deptId);
+                                    const teamCount = state.data.employees.filter(e => e.deptId === mgr.deptId).length;
+                                    return `
+                                        <tr class="hover:bg-slate-50/70">
+                                            <td class="py-3.5 px-4">
+                                                <div class="font-bold text-slate-900" dir="auto">${escapeHtml(mgr.name)}</div>
+                                                <div class="text-xs text-slate-500">${escapeHtml(mgr.title)}</div>
+                                            </td>
+                                            <td class="py-3.5 px-4 font-mono text-xs font-bold text-pharma-primary">${escapeHtml(mgr.email)}</td>
+                                            <td class="py-3.5 px-4">
+                                                <div class="font-semibold text-slate-800 text-xs">${dept ? escapeHtml(dept.name) : 'Unassigned'}</div>
+                                                <div class="text-[11px] text-slate-500">${teamCount} employee(s) in scope</div>
+                                            </td>
+                                            <td class="py-3.5 px-4">
+                                                ${mgr.passwordChangedBySelf ? `
+                                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 inline-flex items-center gap-1">
+                                                        <i data-lucide="shield-check" class="w-3 h-3"></i>
+                                                        Custom Password Set
+                                                    </span>
+                                                ` : `
+                                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 inline-flex items-center gap-1">
+                                                        <i data-lucide="key" class="w-3 h-3"></i>
+                                                        Initial HR Password
+                                                    </span>
+                                                `}
+                                            </td>
+                                            <td class="py-3.5 px-4">
+                                                <button onclick="toggleManagerStatus('${mgr.id}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${mgr.isActive !== false ? 'bg-sky-100 text-sky-800 hover:bg-sky-200' : 'bg-rose-100 text-rose-800 hover:bg-rose-200'}">
+                                                    ${mgr.isActive !== false ? 'Active' : 'Deactivated'}
+                                                </button>
+                                            </td>
+                                            <td class="py-3.5 px-4 text-right space-x-1">
+                                                <button onclick="openManagerModal('${mgr.id}')" class="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-pharma-primary transition" title="Edit Account / Reset Password">
+                                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                                </button>
+                                                <button onclick="confirmDeleteManager('${mgr.id}')" class="p-2 rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition" title="Delete Account">
+                                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderHrKpisTab() {
+            return `
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    ${state.data.departments.map(dept => {
+                        const totalW = getDeptTotalWeight(dept);
+                        const isValid = totalW === 100;
+
+                        return `
+                            <div class="bg-white rounded-2xl border ${isValid ? 'border-slate-200/80' : 'border-rose-300 ring-2 ring-rose-100'} shadow-xs p-5 flex flex-col justify-between space-y-4">
+                                <div>
+                                    <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                                        <div>
+                                            <span class="text-xs font-extrabold text-pharma-primary uppercase">${escapeHtml(dept.code)}</span>
+                                            <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(dept.name)}</h3>
+                                        </div>
+                                        <span class="px-3 py-1 rounded-full text-xs font-extrabold ${isValid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                                            Total Weight: ${totalW}% ${isValid ? '✓' : '(Must equal 100%)'}
+                                        </span>
+                                    </div>
+
+                                    <div class="mt-3 space-y-2.5">
+                                        ${dept.kpis.map(kpi => `
+                                            <div class="flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
+                                                <input type="text" value="${escapeHtml(kpi.title)}" onchange="updateKpiTitle('${dept.id}', '${kpi.id}', this.value)"
+                                                       class="flex-1 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-pharma-primary">
+                                                <div class="flex items-center gap-1 shrink-0">
+                                                    <input type="number" min="0" max="100" value="${kpi.weight}" onchange="updateKpiWeight('${dept.id}', '${kpi.id}', this.value)"
+                                                           class="w-16 bg-white px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-extrabold text-center text-pharma-primary outline-none focus:border-pharma-primary">
+                                                    <span class="text-xs font-bold text-slate-500">%</span>
+                                                </div>
+                                                <button onclick="deleteKpiFromDept('${dept.id}', '${kpi.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg" title="Delete KPI">
+                                                    <i data-lucide="x" class="w-4 h-4"></i>
+                                                </button>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+
+                                <div class="pt-3 border-t border-slate-100 flex items-center gap-2">
+                                    <input id="new-kpi-title-${dept.id}" type="text" placeholder="Add new KPI criterion..."
+                                           class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-pharma-primary">
+                                    <input id="new-kpi-weight-${dept.id}" type="number" min="1" max="100" value="10"
+                                           class="w-16 px-2 py-2 rounded-xl border border-slate-300 text-xs font-bold text-center outline-none focus:border-pharma-primary">
+                                    <button onclick="addKpiToDept('${dept.id}')" class="px-3.5 py-2 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white text-xs font-bold shrink-0">
+                                        + Add
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        function renderHrAuditTab() {
+            const allLogs = [];
+            Object.values(state.data.evaluations).forEach(ev => {
+                const emp = state.data.employees.find(e => e.id === ev.empId);
+                if (ev.auditLogs && ev.auditLogs.length > 0) {
+                    ev.auditLogs.forEach(log => {
+                        allLogs.push({ emp, ev, log });
+                    });
+                }
+            });
+
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                    <div class="p-5 border-b border-slate-100">
+                        <h2 class="text-lg font-extrabold text-slate-800">Evidence-Backed Appraisal Modification Log</h2>
+                        <p class="text-xs text-slate-500">Every post-submission rating revision by a Department Manager requires mandatory factual justification and supporting documentation</p>
+                    </div>
+
+                    ${allLogs.length === 0 ? `
+                        <div class="p-12 text-center space-y-2">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                                <i data-lucide="file-check-2" class="w-6 h-6"></i>
+                            </div>
+                            <h3 class="text-sm font-bold text-slate-700">No Post-Submission Revisions Recorded Yet</h3>
+                            <p class="text-xs text-slate-500 max-w-md mx-auto">When a Department Manager edits a previously submitted appraisal, their justification and attached proof will appear here immediately.</p>
+                        </div>
+                    ` : `
+                        <div class="divide-y divide-slate-100">
+                            ${allLogs.map(({ emp, log }) => `
+                                <div class="p-5 hover:bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                    <div class="space-y-1.5">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900">${escapeHtml(log.evidenceType)}</span>
+                                            <span class="text-xs text-slate-500">${escapeHtml(log.timestamp)}</span>
+                                        </div>
+                                        <p class="text-sm font-bold text-slate-900">
+                                            Employee: <span dir="auto">${emp ? escapeHtml(emp.name) : ''}</span> (${emp ? escapeHtml(emp.code) : ''}) •
+                                            Score Revised: <span class="text-rose-600">${log.oldScorePct}%</span> → <span class="text-emerald-700">${log.newScorePct}%</span>
+                                        </p>
+                                        <p class="text-xs text-slate-600" dir="auto">
+                                            <strong>Modified by:</strong> ${escapeHtml(log.editorName)} — <em>"${escapeHtml(log.reason)}"</em>
+                                        </p>
+                                    </div>
+                                    <button onclick="viewEvidenceModal('${emp.id}', '${log.id}')" class="px-4 py-2 rounded-xl bg-pharma-light hover:bg-sky-100 text-pharma-primary text-xs font-bold inline-flex items-center gap-2 shrink-0">
+                                        <i data-lucide="eye" class="w-4 h-4"></i>
+                                        <span>Inspect Proof (${escapeHtml(log.fileName)})</span>
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+
+        function renderHrHistoryTab() {
+            const historyList = Array.isArray(state.data.systemHistory) ? state.data.systemHistory : [];
+            const filtered = historyList.filter(item =>
+                state.historyCategoryFilter === 'ALL' || item.category === state.historyCategoryFilter
+            );
+
+            const badgeMap = {
+                AUTH: 'bg-sky-100 text-sky-800',
+                ACCESS: 'bg-indigo-100 text-indigo-800',
+                SECURITY: 'bg-violet-100 text-violet-800',
+                APPRAISAL: 'bg-emerald-100 text-emerald-800',
+                AUDIT_EDIT: 'bg-amber-100 text-amber-900',
+                EMPLOYEE: 'bg-teal-100 text-teal-800',
+                KPI: 'bg-cyan-100 text-cyan-800',
+                PAYROLL: 'bg-fuchsia-100 text-fuchsia-800',
+                EXPORT: 'bg-lime-100 text-lime-800',
+                DATABASE: 'bg-slate-200 text-slate-800',
+                SYSTEM: 'bg-slate-100 text-slate-700'
+            };
+
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-extrabold text-slate-800">System Activity & Audit History</h2>
+                            <p class="text-xs text-slate-500">Chronological trail of logins, manager account creation, password updates, headcount imports, evaluations, and database operations</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <select onchange="state.historyCategoryFilter = this.value; render();" class="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-slate-50 outline-none focus:ring-2 focus:ring-pharma-primary">
+                                <option value="ALL" ${state.historyCategoryFilter === 'ALL' ? 'selected' : ''}>All Categories (${historyList.length})</option>
+                                <option value="AUTH" ${state.historyCategoryFilter === 'AUTH' ? 'selected' : ''}>Authentication (AUTH)</option>
+                                <option value="ACCESS" ${state.historyCategoryFilter === 'ACCESS' ? 'selected' : ''}>Manager Accounts (ACCESS)</option>
+                                <option value="SECURITY" ${state.historyCategoryFilter === 'SECURITY' ? 'selected' : ''}>Password Updates (SECURITY)</option>
+                                <option value="APPRAISAL" ${state.historyCategoryFilter === 'APPRAISAL' ? 'selected' : ''}>Appraisals (APPRAISAL)</option>
+                                <option value="AUDIT_EDIT" ${state.historyCategoryFilter === 'AUDIT_EDIT' ? 'selected' : ''}>Evidence Edits (AUDIT_EDIT)</option>
+                                <option value="EMPLOYEE" ${state.historyCategoryFilter === 'EMPLOYEE' ? 'selected' : ''}>Employees & Headcount (EMPLOYEE)</option>
+                                <option value="KPI" ${state.historyCategoryFilter === 'KPI' ? 'selected' : ''}>KPI Weights (KPI)</option>
+                                <option value="PAYROLL" ${state.historyCategoryFilter === 'PAYROLL' ? 'selected' : ''}>Payroll Formula (PAYROLL)</option>
+                                <option value="EXPORT" ${state.historyCategoryFilter === 'EXPORT' ? 'selected' : ''}>Excel Exports (EXPORT)</option>
+                                <option value="DATABASE" ${state.historyCategoryFilter === 'DATABASE' ? 'selected' : ''}>Database (DATABASE)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="divide-y divide-slate-100 max-h-[560px] overflow-y-auto">
+                        ${filtered.length === 0 ? `
+                            <div class="p-10 text-center text-sm text-slate-500">No history events match the selected filter.</div>
+                        ` : filtered.map(entry => {
+                            const badgeStyle = badgeMap[entry.category] || 'bg-slate-100 text-slate-700';
+                            return `
+                                <div class="p-4 hover:bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="space-y-1">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${badgeStyle}">${escapeHtml(entry.category)}</span>
+                                            <span class="text-xs font-mono font-bold text-pharma-primary">${escapeHtml(entry.actorEmail)}</span>
+                                            <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">${escapeHtml(entry.actorRole)}</span>
+                                        </div>
+                                        <p class="text-sm text-slate-700 leading-relaxed" dir="auto">${escapeHtml(entry.action)}</p>
+                                    </div>
+                                    <span class="text-xs font-semibold text-slate-400 shrink-0">
+                                        <i data-lucide="clock" class="w-3.5 h-3.5 inline mr-1"></i>${escapeHtml(entry.timestamp)}
+                                    </span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderHrDatabaseTab() {
+            const dbSizeKb = (new Blob([JSON.stringify(state.data)]).size / 1024).toFixed(2);
+            const counts = {
+                users: state.data.users.length,
+                departments: state.data.departments.length,
+                employees: state.data.employees.length,
+                evaluations: Object.keys(state.data.evaluations || {}).length,
+                history: (state.data.systemHistory || []).length
+            };
+
+            return `
+                <div class="space-y-5">
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                    <h2 class="text-lg font-extrabold text-slate-800">Persistent Database & Backup Manager</h2>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-1">
+                                    Storage Key: <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono text-pharma-primary">${STORAGE_KEY}</code> •
+                                    Payload Size: <strong>${dbSizeKb} KB</strong> •
+                                    Last Synced: <strong>${state.lastSavedAt || 'Active'}</strong>
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <button onclick="exportDatabaseJson()" class="px-4 py-2.5 rounded-xl bg-pharma-primary hover:bg-pharma-dark text-white font-bold text-xs shadow inline-flex items-center gap-2">
+                                    <i data-lucide="download" class="w-4 h-4"></i>
+                                    <span>Download JSON Backup</span>
+                                </button>
+                                <label class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow inline-flex items-center gap-2 cursor-pointer">
+                                    <i data-lucide="upload" class="w-4 h-4"></i>
+                                    <span>Restore JSON Backup</span>
+                                    <input type="file" accept=".json,application/json" onchange="importDatabaseJson(event)" class="hidden">
+                                </label>
+                                <button onclick="confirmResetSystem()" class="px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs inline-flex items-center gap-2">
+                                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                                    <span>Factory Reset</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5 text-center">
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <span class="text-2xl font-extrabold text-pharma-dark block">${counts.users}</span>
+                                <span class="text-xs font-bold text-slate-500">Users & Managers</span>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <span class="text-2xl font-extrabold text-pharma-dark block">${counts.departments}</span>
+                                <span class="text-xs font-bold text-slate-500">Departments</span>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <span class="text-2xl font-extrabold text-pharma-dark block">${counts.employees}</span>
+                                <span class="text-xs font-bold text-slate-500">Employees</span>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <span class="text-2xl font-extrabold text-emerald-700 block">${counts.evaluations}</span>
+                                <span class="text-xs font-bold text-slate-500">Saved Appraisals</span>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <span class="text-2xl font-extrabold text-pharma-primary block">${counts.history}</span>
+                                <span class="text-xs font-bold text-slate-500">History Events</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderManagerView() {
+            const mgr = state.currentUser;
+            const dept = state.data.departments.find(d => d.id === mgr.deptId);
+            const deptEmployees = state.data.employees.filter(e => e.deptId === mgr.deptId);
+
+            return `
+                ${renderTopNavbar(dept ? `${dept.name} — Department Manager` : 'Department Manager Portal')}
+
+                <main class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+                    <!-- Manager Welcome & Governance Banner -->
+                    <div class="bg-gradient-to-r from-pharma-primary to-pharma-teal rounded-2xl p-5 sm:p-6 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold uppercase tracking-wider">Isolated Department Scope</span>
+                            <h1 class="text-xl sm:text-2xl font-extrabold mt-1.5">${dept ? escapeHtml(dept.name) : 'Department'} Appraisal Portal</h1>
+                            <p class="text-xs sm:text-sm text-sky-100 mt-1">
+                                Rate each team member from <strong>1 (Poor)</strong> to <strong>5 (Outstanding)</strong>. Your submissions sync directly to HR Admin.
+                            </p>
+                        </div>
+                        <div class="bg-white/15 backdrop-blur-xs border border-white/20 rounded-xl p-3.5 text-center shrink-0">
+                            <span class="text-2xl font-extrabold block">${deptEmployees.length}</span>
+                            <span class="text-xs text-sky-100 font-semibold">Team Members</span>
+                        </div>
+                    </div>
+
+                    ${!mgr.passwordChangedBySelf ? `
+                        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-start sm:items-center gap-3">
+                                <div class="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                                    <i data-lucide="shield-alert" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <p class="text-xs sm:text-sm font-bold text-amber-900">Security Recommendation: Initial HR Password Active</p>
+                                    <p class="text-xs text-amber-800">You are currently using the initial password provisioned by HR. Please set your own personal password.</p>
+                                </div>
+                            </div>
+                            <button onclick="openSelfChangePasswordModal()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0">
+                                Set Personal Password
+                            </button>
+                        </div>
+                    ` : ''}
+
+                    <!-- Governance Note -->
+                    <div class="bg-white border border-slate-200/80 rounded-2xl p-4 flex items-center gap-3 text-xs text-slate-600 shadow-xs">
+                        <i data-lucide="info" class="w-5 h-5 text-pharma-primary shrink-0"></i>
+                        <span>
+                            <strong>Audit Policy:</strong> First-time appraisals save immediately. Modifying a previously submitted appraisal requires a written justification (min. 15 characters) and an official proof document attachment.
+                        </span>
+                    </div>
+
+                    <!-- Department Employees Cards -->
+                    ${deptEmployees.length === 0 ? `
+                        <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
+                            <h3 class="text-base font-bold text-slate-800">No Employees Assigned to Your Department Yet</h3>
+                            <p class="text-xs text-slate-500">Please contact HR Admin to assign employees to <strong>${dept ? escapeHtml(dept.name) : 'your department'}</strong>.</p>
+                        </div>
+                    ` : `
+                        <div class="space-y-5">
+                            ${deptEmployees.map(emp => {
+                                const existingEval = state.data.evaluations[emp.id];
+                                const draft = getDraftForEmployee(emp.id);
+                                const isSubmitted = Boolean(existingEval);
+
+                                return `
+                                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                                        <div class="p-5 bg-slate-50/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                                            <div class="flex items-center gap-3">
+                                                <div class="w-11 h-11 rounded-xl bg-pharma-primary text-white font-extrabold flex items-center justify-center text-sm shadow-xs">
+                                                    ${escapeHtml(emp.code.replace('PP-', ''))}
+                                                </div>
+                                                <div>
+                                                    <div class="flex items-center gap-2 flex-wrap">
+                                                        <h3 class="text-base font-extrabold text-slate-900" dir="auto">${escapeHtml(emp.name)}</h3>
+                                                        <span class="px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 font-mono text-[11px] font-bold">${escapeHtml(emp.code)}</span>
+                                                    </div>
+                                                    <p class="text-xs text-slate-500">${escapeHtml(emp.jobTitle)}</p>
+                                                </div>
+                                            </div>
+
+                                            <div class="flex items-center gap-2">
+                                                ${isSubmitted ? `
+                                                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 inline-flex items-center gap-1.5">
+                                                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                                                        Submitted (${escapeHtml(existingEval.updatedAt)})
+                                                    </span>
+                                                ` : `
+                                                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                                                        Not Yet Evaluated
+                                                    </span>
+                                                `}
+                                            </div>
+                                        </div>
+
+                                        <!-- KPI Rating Rows (Weights & Salaries strictly hidden from Manager) -->
+                                        <div class="p-5 divide-y divide-slate-100">
+                                            ${dept.kpis.map((kpi, idx) => {
+                                                const selectedRate = Number(draft[kpi.id] || 0);
+                                                return `
+                                                    <div class="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                        <div class="flex items-start gap-2.5">
+                                                            <span class="w-6 h-6 rounded-lg bg-pharma-light text-pharma-primary font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                                                            <p class="text-sm font-semibold text-slate-800">${escapeHtml(kpi.title)}</p>
+                                                        </div>
+
+                                                        <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                                            ${[1, 2, 3, 4, 5].map(num => {
+                                                                const active = selectedRate === num;
+                                                                const activeColors = {
+                                                                    1: 'bg-rose-600 text-white border-rose-600 shadow-xs',
+                                                                    2: 'bg-orange-500 text-white border-orange-500 shadow-xs',
+                                                                    3: 'bg-amber-500 text-white border-amber-500 shadow-xs',
+                                                                    4: 'bg-sky-600 text-white border-sky-600 shadow-xs',
+                                                                    5: 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                                                };
+                                                                return `
+                                                                    <button type="button" onclick="setManagerRating('${emp.id}', '${kpi.id}', ${num})"
+                                                                            class="w-10 h-10 rounded-xl border text-sm font-extrabold transition ${active ? activeColors[num] : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'}">
+                                                                        ${num}
+                                                                    </button>
+                                                                `;
+                                                            }).join('')}
+                                                        </div>
+                                                    </div>
+                                                `;
+                                            }).join('')}
+                                        </div>
+
+                                        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                                            <div class="text-xs text-slate-500">
+                                                ${existingEval && existingEval.auditLogs && existingEval.auditLogs.length > 0
+                                                    ? `<span class="text-amber-700 font-semibold"><i data-lucide="file-check" class="w-3.5 h-3.5 inline mr-1"></i>${existingEval.auditLogs.length} evidence-backed revision(s) logged</span>`
+                                                    : 'Scale: 1 = Poor • 2 = Below Avg • 3 = Satisfactory • 4 = Very Good • 5 = Outstanding'
+                                                }
+                                            </div>
+                                            <button onclick="handleManagerSaveEvaluation('${emp.id}')"
+                                                    class="px-5 py-2.5 rounded-xl ${isSubmitted ? 'bg-amber-600 hover:bg-amber-700' : 'bg-pharma-primary hover:bg-pharma-dark'} text-white text-xs sm:text-sm font-bold shadow inline-flex items-center gap-2 transition">
+                                                <i data-lucide="${isSubmitted ? 'file-pen-line' : 'send'}" class="w-4 h-4"></i>
+                                                <span>${isSubmitted ? 'Modify Appraisal (Requires Proof)' : 'Submit Appraisal to HR'}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `}
+                </main>
+            `;
+        }
+
+        // ==========================================
+        // 10. ROOT RENDER LOOP
+        // ==========================================
+        function render() {
+            const root = document.getElementById('app');
+            if (!state.currentUser) {
+                root.innerHTML = renderLoginView();
+            } else if (state.currentUser.role === 'HR') {
+                root.innerHTML = renderHrView();
+            } else {
+                root.innerHTML = renderManagerView();
+            }
+            lucide.createIcons();
+        }
+
+        window.onload = function() {
+            loadFromShareableUrlIfPresent();
+            render();
+        };
+    </script>
+</body>
+</html>
